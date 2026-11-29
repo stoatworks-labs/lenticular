@@ -4,9 +4,11 @@
 > (Anthropic), directed and reviewed by a human author. The optics are measured
 > rather than asserted, by an offline harness that drives the plugin's own class in a
 > headless GL context with **two** input textures at two different resolutions and
-> reads each claim back out of the picture. It's **never been loaded into Resolume on
-> macOS**; on Windows, Resolume Arena 7.27.1 loads it and drives its tilt from the
-> layer's fader and from a transition. The **OpenFX transition** build plays in
+> reads each claim back out of the picture. In Resolume on macOS it's only been driven
+> through Arena's REST API: v0.2.1 loads in Arena 7.29 and its controls are listed and
+> take the values written, but nobody has watched it on screen. On Windows, Resolume
+> Arena 7.27.1 loaded v0.1.0 and drove its tilt from the layer's fader and from a
+> transition; v0.2.1 on Windows: WINDOWS_PENDING. The **OpenFX transition** build plays in
 > **DaVinci Resolve Studio 21.1** on macOS, on the Edit page with the clips the right
 > way round, but it's **never been loaded into Vegas**, nor by any host on Windows or
 > Linux. The numbers are under [Status](#status). Check it in your own rig before
@@ -129,12 +131,31 @@ second. The layer's opacity tilts the card from A (0) to B (1).
 
 ## The controls
 
+In Resolume the panel reads View, then Print, then Lens, then the About block.
+
+**View** — Opacity (the tilt), Angle Range (how far Opacity 0 and 1 tilt the
+card, up to 45°), Ridge Shine (the ridges' highlight and shading, and a slight
+residual magnification in each lens) and Light Angle. **Opacity is the tilt**,
+and it's named Opacity on purpose: Resolume binds a mixer parameter of that
+name to the **layer's opacity fader**, and a layer transition ramps it
+(measured on relay and on this plugin), so the layer's own fader, or a
+transition, tilts the card. It's also the **first** parameter on purpose.
+Resolume Arena doesn't show a mixer's first parameter (measured on genlock, wipe,
+relay and this plugin), and it drives the control *named* Opacity wherever that
+sits, so Opacity is the one control that loses nothing by being hidden. In Arena
+the View group starts at Angle Range.
+
+The ridge highlight is white laid over everything, transparent parts of the
+picture included, because the plastic catches the light whatever is printed
+under it. So at the default Ridge Shine of 0.3 a keyed layer's transparent areas
+carry faint white streaks, up to 30% opaque. Ridge Shine 0 removes them.
+
 **Print** — Squeeze (on: the strips hold each picture squeezed, as a real
-interleave does), Interleave Pitch (the print's periods of one A and one B strip
-across the picture width, 4 to 480) and Bleed (the ramp between two strips, as a
-fraction of a strip). Squeeze is first on purpose: Resolume Arena doesn't show
-a mixer's first parameter (measured on genlock, wipe, relay and this plugin), so index 0
-holds a control whose default (on) is right if nobody can ever reach it.
+interleave does; off: each strip is a window on the picture where it is),
+Interleave Pitch (the print's periods of one A and one B strip across the
+picture width, 4 to 480) and Bleed (the ramp between two strips, as a fraction
+of a strip). Up to v0.2.0 Squeeze was the first parameter, so Arena hid it and
+it was always on; from v0.2.1 it can be switched off in Resolume.
 
 **Lens** — Lens Pitch (lenses across the picture width, on the same scale as the
 print's: the same slider position is the same pitch, which is what matched
@@ -142,13 +163,6 @@ means), Focal Length (0.5 to 6 lens pitches; the viewing zone is
 atan( 1 / 2F ) either side of square on), Focus Spot (the lens's aberration, up
 to half a lens) and Distance (the viewer, from half a picture width away to
 infinity at the top of the slider, where the whole card flips at once).
-
-**View** — Opacity (the tilt), Angle Range (how far Opacity 0 and 1 tilt the
-card, up to 45°), Ridge Shine (the ridges' highlight and shading, and a slight
-residual magnification in each lens) and Light Angle. **Opacity is the tilt**,
-and it's named Opacity on purpose: Resolume binds a mixer parameter of that
-name to the **layer's opacity fader**, and a layer transition ramps it
-(measured on relay), so the layer's own fader, or a transition, tilts the card.
 
 ## OpenFX — Resolve and Vegas, as a transition
 
@@ -215,8 +229,10 @@ What differs from the FFGL build, and why:
   side. **Ends = Cut** is the card from the first frame to the last: the
   Resolume build's behaviour, and this build's output before the ends existed,
   bit for bit.
-- **Squeeze is reachable.** Arena hides a mixer's first parameter, so in
-  Resolume Squeeze is always on; an OpenFX host shows every parameter.
+- **The groups keep v0.2.0's order**: Print, Lens, View, then Ends. From
+  v0.2.1 the Resolume build leads with View, so that Opacity is its first
+  parameter (above); the controls themselves are the same. Up to v0.2.0 Squeeze
+  was the one control only this build could reach.
 - **Inputs of another size are stretched to the output**, each by its own
   bounds, as the mixer stretches each layer.
 
@@ -259,6 +275,7 @@ different sizes, with different hardware padding, rendered to a third size.
 
     ./build/lntest --out /tmp/frame.png     both cards, through the plugin
     ./build/lntest --list                   every parameter, kind and default
+    ./build/lntest --names                  name lengths; index 0 is Opacity; the order, by literal id
     ./build/lntest --mixer                  two inputs, two MaxUVs, and the guards
     ./build/lntest --ends                   tilted all the way, A or B at the lens pitch, bitwise
     ./build/lntest --flip                   the whole card flips at the angles the lens predicts
@@ -267,6 +284,10 @@ different sizes, with different hardware padding, rendered to a third size.
     ./build/lntest --opacity                Opacity tilts the card monotonically from -max to +max
     ./build/lntest --mutation               one character of the shipped GLSL fails --flip
     ./build/lntest --cpu                    the OpenFX build's CPU twin of the shader against the GPU, per pixel
+    ./build/lntest --host                   a host that hides index 0 and drives Opacity by name, as Arena does
+    ./build/lntest --glstate                a dirtied host's GL state handed back, and the same picture
+    ./build/lntest --construct              the process's first constructor: microseconds, no disk
+    ./build/lntest --alpha                  keyed over keyed: premultiplied, the ridge as white of its coverage
     ./build/lntest --twin --out /tmp/f.png  render through the CPU twin instead of the GPU
     ./build/lntest --bench                  720p through 4K
     ./build/lntest --pipe --pipe-src F      two raw RGBA streams in, frames out (filming, not a check)
@@ -275,23 +296,57 @@ different sizes, with different hardware padding, rendered to a third size.
     OFXPROBE=<probe> tools/verify.sh        and the OpenFX transition rendered through a
                                             probe host that has a Transition context
 
-Every check runs at **two rasters**, 640×360 and 320×180, on this Mac's GPU
-**and** on Apple's software renderer, and every tolerance is derived from
+Every rendered check runs at **two rasters**, 640×360 and 320×180 (`--glstate`
+at 320×180 only), on this Mac's GPU **and** on Apple's software renderer, and
+every tolerance is derived from
 something stated (a float's rounding through a counted number of operations,
 one source texel, one lens, a Hann window's leakage from the picture's own other
 spectral lines, a ramp's two kinks in a pixel sum) rather than from whatever
 number this machine printed first. Each check carries a **negative control**, shipped
 in the plugin as a fault switch the harness can throw: A's MaxUV folded into the
 vertex shader, the focus at F sin t instead of F tan t, the viewer's distance
-ignored, the lens pitch forced to the print's, the tilt reversed.
+ignored, the lens pitch forced to the print's, the tilt reversed. Of the four
+host checks added in v0.2.1, `--host`, `--glstate` and `--construct` fail on
+v0.2.0's code; `--alpha` passes on both and holds the look to what the docs
+say. They carry their own controls: a host that hides nothing, a framebuffer
+that held another picture before the draw, and the ridge laid over the
+straight way, one line of the shipped shader changed.
 [AGENTS.md](AGENTS.md) lists every number and where it comes from.
 
 ## Status
 
-**v0.2.0, which added the OpenFX transition, and still early days.** Verified by
-measurement on an Apple M4 Max, macOS 26.4.1, 2026-09-25 unless dated, at
-640×360 **and** 320×180 unless stated, on the GPU and on Apple's software
-renderer:
+**v0.2.1, and still early days.** v0.2.0 added the OpenFX transition. v0.2.1
+fixes three things in the Resolume mixer:
+
+- **Squeeze can be switched off in Resolume.** Arena hides a mixer's first
+  control, and drives the control *named* Opacity from the layer's fader and
+  from transitions, wherever it sits. In v0.2.0 the first control was Squeeze,
+  so it was always on and couldn't be reached. Opacity is now first (hidden, as
+  Arena hides any mixer's first control), and the panel reads View (Angle Range, Ridge Shine,
+  Light Angle), then Print (Squeeze, Interleave Pitch, Bleed), then Lens (Lens
+  Pitch, Focal Length, Focus Spot, Distance), then the About block. Arena stores
+  values by name, so saved compositions keep theirs. The mixer's own Opacity
+  slider, which never did anything in Arena, is no longer shown.
+- **It leaves Resolume's drawing state as it found it**, and blending, a
+  scissor or face culling that the host left on no longer changes the picture.
+- **Loading no longer does disk work in the constructor**, which took about
+  0.5 ms on the first instance; the log folder is made when the first line is
+  written.
+
+Opaque pictures are byte-identical to v0.2.0's.
+
+**macOS, v0.2.1 in Resolume Arena 7.29**: Resolume has only driven it through
+its REST API, with SW Lenticular selected as layer 1's blend mode. It's listed
+among the blend modes; 15 controls are listed, starting Angle Range, Ridge
+Shine, Light Angle, Squeeze, Interleave Pitch, Bleed, Lens Pitch, Focal Length,
+Focus Spot, Distance; Opacity is hidden; and Squeeze switched off, Ridge Shine
+and Distance took the values written and read them back. Nobody watched it on
+screen, and the tilt from the fader and from a transition wasn't re-measured on
+macOS for this release.
+
+Verified by measurement on an Apple M4 Max, macOS 26.4.1, 2026-09-25 unless
+dated, at 640×360 **and** 320×180 unless stated, on the GPU and on Apple's
+software renderer:
 
 | Check | Result |
 | --- | --- |
@@ -305,10 +360,17 @@ renderer:
 | Mutation | one character of the shipped GLSL — the strip edge moved a tenth of a period off the lens axis — fails **3 of 3** `--flip` crossings; the shipped text through the same hook passes and renders the default path's bytes. By hand: the viewer's offset added instead of subtracted fails **17** `--distance` assertions and nothing else |
 | Negative controls | every one fails its check: folded MaxUV (4 and 5 assertions), F sin t (2 crossings), distance ignored (2 of 2 tilts), pitch locked (2), tilt reversed (not monotone; sweep the wrong way) |
 | No dead controls | all **11** controls change the picture at 480×270, both inputs present; the other five parameters are the About block |
+| Parameter order (`--names`, 2026-11-29) | ids 0 to 10 are Opacity, Angle Range, Ridge Shine, Light Angle, Squeeze, Interleave Pitch, Bleed, Lens Pitch, Focal Length, Focus Spot, Distance, pinned by literal id; index 0 is Opacity, standard, default 1. v0.2.0's order fails it (11 misplaced) |
+| A host like Arena (`--host`, 2026-11-29) | a host that refuses writes to index 0 and drives the fader by the name Opacity: a look with every control off its default, Squeeze off among them, is held **10 of 10**, the fader tilts the card, Squeeze off changes the picture by up to **201 codes**, and every frame is bitwise the same as through a host that hides nothing. v0.2.0 fails 9 assertions (Squeeze refused, the picture unchanged by it) |
+| GL state (`--glstate`, 320×180, 2026-11-29) | a host with its own program, textures on four units, vertex array, buffer, framebuffers, viewport, clear colour, alignments, blend function and depth test, drawn five times: with nothing more, with blending, a scissor over a quarter of the picture or face culling left on, and with all three. InitGL, DeInitGL and every draw hand all of it back, and the picture is **0 codes** off a clean context's every time. v0.2.0 fails 10 (the picture up to **191 codes** off) |
+| Load (`--construct`, 2026-11-29) | the process's first constructor, timed in a child process: **7 µs** (budget 1 ms), and no log folder made; the first line logged makes it, through a folder name with a quote in it too. v0.2.0: 602 and 488 µs, and the folder made by the constructor |
+| Keyed over keyed (`--alpha`, 2026-11-29) | both inputs premultiplied, four bands of alpha each, read through a float framebuffer at Opacity 0.25, 0.5 and 1 and Ridge Shine 0 and 1: no channel over alpha; both transparent is exactly (0, 0, 0, 0) at Ridge Shine 0 and the highlight's white alone at 1; every alpha between the two inputs' (above only by the highlight); opaque stays opaque. The ridge laid over the straight way (colour into transparency) fails it. Passes on v0.2.0 too |
+| Against v0.2.0 (2026-11-29) | seven renders of opaque pictures: **byte-identical** |
 | Pipe | 3 frames in, 3 out; Opacity ramps and Squeeze steps between cues; a closed stdout is **exit 1** |
 | macOS binary | universal (`x86_64 arm64`), exports `plugMain`, ad-hoc signs |
-| Host metadata | `oxbow probe` reads **SW Lenticular / LN01 / mixer / inputs 2..2**, parameter 0 **Squeeze** |
-| Resolume Arena 7.27.1 (Windows, llvmpipe) | a CI build loads from Extra Effects, registers as `SW Lenticular` / LN01 / category 2, is offered as a layer **Blend Mode** and as a **transition**, initialises on Mesa; the panel shows **15 of 16** parameters, hiding only **Squeeze** (index 0, on purpose); the layer's opacity 0.2 / 0.85 / 0.5 / 1.0 reached the plugin as `Opacity` (its own log), a write to the mixer's own Opacity was overridden; a 2 s transition ran its own instance from Opacity **0.007 to 0.944** (and 0.003 to 0.985) — probed over REST, no frame of the picture captured |
+| Host metadata | `oxbow probe` reads **SW Lenticular / LN01 / mixer / inputs 2..2**, parameter 0 **Opacity** (standard, 1), and a boolean **Squeeze**, on, past index 0 (v0.2.0: parameter 0 Squeeze). It also reports `version: 0.1`: the plugin's FFGL info still declares 0.1, a known oddity |
+| Resolume Arena 7.29 (macOS, v0.2.1, 2026-11-29) | loads from Extra Effects; over REST, with SW Lenticular as layer 1's blend mode: listed among the blend modes, **15 controls** listed, starting Angle Range, Ridge Shine, Light Angle, Squeeze, Interleave Pitch, Bleed, Lens Pitch, Focal Length, Focus Spot, Distance; **Opacity hidden**; Squeeze switched off, Ridge Shine and Distance written and read back. Not watched on screen; the fader and transition tilt not re-measured |
+| Resolume Arena 7.27.1 (Windows, llvmpipe, v0.1.0) | a CI build loads from Extra Effects, registers as `SW Lenticular` / LN01 / category 2, is offered as a layer **Blend Mode** and as a **transition**, initialises on Mesa; the panel shows **15 of 16** parameters, hiding only **Squeeze** (then index 0, on purpose); the layer's opacity 0.2 / 0.85 / 0.5 / 1.0 reached the plugin as `Opacity` (its own log), a write to the mixer's own Opacity was overridden; a 2 s transition ran its own instance from Opacity **0.007 to 0.944** (and 0.003 to 0.985) — probed over REST, no frame of the picture captured |
 | Render cost | **0.021 ms/frame at 720p, 0.035 at 1080p, 0.10 at 4K** (0.6% of a 60 fps frame), worst of three runs on a shared machine |
 | OpenFX: the CPU twin against the GPU (`--cpu`, 2026-10-03) | 14 settings — seven fader positions and seven others between them exercising every control (moiré, Squeeze off with a near viewer, the ghost, full shine on 16 lenses, an ideal lens, F 0.5 on 480 lenses, F 6 detuned) — at 640×360 and 320×180 with both inputs at the output's size, and at 640×360 with A 400×250 and B 256×144: float framebuffer against float, worst **0.65 of 255** a channel on the GPU, **3.1 of 255** on the software renderer (full shine: its sin and atan); an RGBA8 framebuffer against the twin rounded differs by at most **1 of 255** (4 on the software renderer); no pixel needed the lens-edge exclusion. Each tolerance is three times a bound derived per setting (the filter's 8-bit weights × the inputs' largest neighbouring step, the ridge's trigonometry at 2^-10, 2^-12 of float). Negative controls: a fader step off (**74 of 255**), GL_NEAREST for GL_LINEAR (**37 of 255**), and --mutation's one-character GLSL edit with the C++ left alone (**211 of 255**) all fail |
 | OpenFX bundle | universal (`x86_64 arm64`), exports `OfxGetPlugin`, ad-hoc signs; `ofxprobe` loads it and reads **com.stoatworks.lenticular**, label Lenticular, group Stoatworks, contexts **Transition** only |
@@ -317,12 +379,17 @@ renderer:
 | OpenFX CPU cost | **7.1–8.4 ms a 1080p frame** over two 21-frame runs (the first rendered frame 10.3–10.5) in that host, which gives a plugin 8 threads of an M4 Max; under Fade the frames at exactly 0 and 1 are a copy, **0.2 ms**, and the ramp frames cost what the card does; **40 ms** on one thread, timed outside a host |
 | OpenFX in DaVinci Resolve Studio 21.1 (macOS, 2026-10-04) | an arm64 build of the port placed between two opaque 1920×1080 test cards on the Edit page with Resolve's scripting API (`AddTransition`, category `ofx`), 24 frames at the defaults, rendered by Resolve to PNG: the frames before and after it are the two clips exactly, SourceFrom first; all 24 transition frames are **byte-identical** to the test host's renders of the v0.2.0 build at Transition (n + ½) / 24, and not to n / 24 (up to 150 of 255 off). So Resolve never renders Transition 0 or 1: under Fade the first and last transition frames carry the card at strength **0.053** (a least-squares fit to Resolve's frames gives 0.0528 and 0.0529), at most **12 of 255** from the plain clip, and the plain clip follows. Opaque inputs at full resolution, so premultiplication and render scale were not exercised; not timed |
 
-Run `tools/verify.sh` before believing any of it.
+Run `tools/verify.sh` before believing any of it. For v0.2.1 it passes with 54
+checks (46 for v0.2.0), the oxbow host step and the OpenFX probe step included.
 
-**What isn't done yet.** Lenticular has **never been loaded into Resolume on
-macOS**. In Arena on Windows it was probed over REST and read back from its own
-log (the table above); no frame of its picture inside Resolume has been captured,
-so a correct render there isn't shown yet. **A transition that uses it ends with a
+**What isn't done yet.** **In Resolume on macOS, v0.2.1 has only been driven
+through Arena's REST API** (above): its controls list and take values, but
+nobody has watched its picture there, and the fader and transition tilt weren't
+re-measured. The v0.2.1 fixes are proven by the harness, not in Resolume. In
+Arena on Windows v0.1.0 was probed over REST and read back from its own log
+(the table above); no frame of its picture inside Resolume has been captured on
+either platform, so a correct render there isn't shown yet. v0.2.1 on Windows:
+WINDOWS_PENDING. **A transition that uses it ends with a
 pop**: Arena's last transition frame had Opacity 0.944, which is the new clip seen
 through the lens, and the next frame is the plain clip. That's a consequence of the
 lens having no end stops, inferred from the log rather than seen. The harness has

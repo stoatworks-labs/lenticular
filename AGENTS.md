@@ -7,9 +7,9 @@ opacity fader tilting the card. C++17 + GLSL 4.10, CMake, universal macOS
 `.bundle` and a Windows x64 `.dll`. MIT. Public at
 `github.com/stoatworks-labs/lenticular` (moved from `~/dev/lenticular` to
 `~/Projects/resolume/lenticular` on 2026-09-25), released at v0.2.0 (v0.1.0 was
-the FFGL mixer alone; v0.2.0 added the OpenFX build), loaded in
-Resolume Arena 7.27.1 on Windows (see "What Lenticular showed in Arena"), never
-on macOS. The fleet's fourth mixer,
+the FFGL mixer alone; v0.2.0 added the OpenFX build). v0.1.0 was loaded in
+Resolume Arena 7.27.1 on Windows (see "What Lenticular showed in Arena"), and
+v0.2.1 in Arena 7.29 on macOS through REST only. The fleet's fourth mixer,
 after genlock, wipe and relay. Tranche five, started 2026-09-25; Allan picked the
 idea. Since 2026-10-03 the same card also builds as an **OpenFX Transition**
 (`source/ofx/LenticularOFX.cpp`), one of the fleet's first, rendered on the CPU
@@ -18,18 +18,29 @@ OFX host with a Transition context, and in DaVinci Resolve Studio 21.1 on macOS
 on 2026-10-04 (Edit page, byte-identical to that host; see "In DaVinci
 Resolve"); never loaded into Vegas.
 
+**v0.2.1** (2026-11-29) fixes three defects in the FFGL mixer, each proven by a
+new `lntest` check that fails on v0.2.0's code: Opacity is now index 0, so
+Squeeze, which sat there, can be reached in Arena; `HostGLState` hands the
+host's GL state back; and the constructor does no disk work. See "Resolume's
+habits, found for v0.2.1" in the traps. On macOS v0.2.1 has been in Arena 7.29
+through its REST API only (see "v0.2.1 in Arena 7.29 on macOS"); v0.2.1 on
+Windows: WINDOWS_PENDING. No Arena presets: the fleet's preset kit cannot build
+or check a mixer yet.
+
 `CLAUDE.md` is the command reference. This file is the *why*: the idea, every
 number in the harness and where it comes from, the traps this build actually hit,
 what is verified and what is assumed, and the decisions taken without asking.
 
 For how an FFGL mixer behaves at the ABI and in Arena — the type being one
 argument, the input count a separate declaration, which base class, index 0
-hidden, `Opacity` bound to the layer fader and ramped by transitions — read
-genlock's `AGENTS.md` and relay's "What Relay showed in Arena"
-(`~/Projects/resolume/genlock/`, `~/Projects/resolume/relay/`). Nothing here
-contradicts them. Index 0 hidden, `Opacity` bound to the layer fader, transitions
-driving it and padded inputs were re-measured on this plugin: see "What
-Lenticular showed in Arena".
+hidden from the panel and REST, `Opacity` bound by name to the layer fader and
+ramped by transitions — read genlock's `AGENTS.md` and relay's "What Relay
+showed in Arena" (`~/Projects/resolume/genlock/`, `~/Projects/resolume/relay/`).
+Nothing here contradicts them. Index 0 hidden, `Opacity` bound to the layer
+fader, transitions driving it and padded inputs were re-measured on this plugin:
+see "What Lenticular showed in Arena". That Arena drives the control NAMED
+Opacity wherever it sits, and leaves a real control at index 0 at its default,
+was measured on wipe in Arena 7.29 (Opacity at index 4 and at index 0).
 
 ---
 
@@ -111,8 +122,10 @@ What is new:
 ## Every number in the harness
 
 Every numeric check runs at **640×360 and 320×180** (`--mixer` at genlock's
-320×200 and at 320×180), on this Mac's GPU **and** on Apple's software renderer
-(`LNTEST_RENDERER=software`, what a GPU-less runner gets). Physics checks render
+320×200 and at 320×180, `--glstate` at 320×180 only), on this Mac's GPU **and**
+on Apple's software renderer (`LNTEST_RENDERER=software`, what a GPU-less runner
+gets; `--names`, `--fade` and `--construct` are not GL, or not the rasteriser's,
+and run once). Physics checks render
 flat black A and flat white B into a **float** framebuffer, so a pixel IS the B
 fraction m. Where a bound is computed, the check asserts that the tolerance is at
 least three times it.
@@ -136,6 +149,11 @@ least three times it.
 | `--mutation` | **fails** | See below. |
 | `--cpu` | **three times a bound derived per setting**: 6.2 to 20.1 of 255 a channel here; bounds 2.05 to 6.71 | The OpenFX build's CPU twin against the GPU, float framebuffer against float, every pixel, 14 settings × 3 raster/input-size cases. Three terms. (1) The GPU's bilinear weights may be quantised — 8 bits of sub-texel precision is Direct3D 11's figure (`D3D11_SUBTEXEL_FRACTIONAL_BIT_COUNT`) — so each axis's weight may be off by 2^-8, moving a fetch by that times the largest step between neighbouring texels of the inputs (measured from them, ≤ 1): 2 × 2^-8 × step. (2) GLSL 4.10 specifies no precision for `sin` or `atan`; taking each as good to 2^-10 absolute (Direct3D specifies its sincos to 0.0008), the highlight's centre moves by 1.5 × 2^-10 / ( 2 sin 35° ) of a lens, g by that over HighlightWidth, and h = Shine exp( −g² ) by Shine √(2/e) times g's error — zero at Ridge Shine 0, 4.7 of 255 at Shine 1 on 16 lenses. (3) 2^-12 for the rest of the float arithmetic. A column whose X N_L is within 8 ULP of a lens edge is excluded and counted (a GPU division is 2.5 ULP and a lens edge is a step); none occurred in 7.3 M pixels, and at most 1 in 1000 is allowed. Measured worst **0.65 of 255** (GPU), **3.1 of 255** (software, at full shine — its trigonometry). RGBA8 framebuffer against the twin rounded: **1 of 255** (GPU), 4 (software). |
 | `--fade` | exact, and **3 (d / L)²** | The OpenFX build's ends, no GL. Exact claims are exact: strength 1 under Cut, 0 at Transition 0 and 1 under Fade, 1 between the ramps, the plain picture of an input the output's size bit for bit, every 8-bit code through float and back. The kink: smoothstep moves by 3x² − 2x³ ≤ 3x² from the end of a ramp, so a step d moves it at most 3 (d / L)² (1.3e-4 at d = 1e-3, L = 0.15); a linear ramp, the negative control, moves d / L = 6.7e-3. |
+| `--names` order (v0.2.1) | exact | ids 0..10 against a table of names by LITERAL id (Opacity, Angle Range, Ridge Shine, Light Angle, Squeeze, Interleave Pitch, Bleed, Lens Pitch, Focal Length, Focus Spot, Distance), and the table's length against `PT_ABOUT_FIRST`. Everything else in the harness finds a control by name or by its enum, which moves with the code, so only this pins the order. v0.2.0's order: 11 misplaced. |
+| `--host` (v0.2.1) | exact: **0** refused writes, **10 of 10** held, takes bitwise | `ArenaLikeHost` refuses panel writes to index 0 and drives the fader by the name Opacity. A look with every control off its default (fat 24-lens sheets so a strip's contents show; Squeeze is the one in question) is set through it, then the fader 0 → 1 in 12 steps, every frame kept, at both rasters. Squeeze off must change the take (measured worst 201 codes) and every frame must equal the take through a plain rig, byte for byte. Negative control: through a host that hides nothing, Squeeze off changes the picture. v0.2.0: 9 failed (2 writes refused, 9 of 10 held, Squeeze off 0 codes). |
+| `--glstate` (v0.2.1) | exact: every item read back equal, **0 codes** | 320×180 only; the restore is API, not raster. `DirtyHost` binds something everywhere the plugin binds and everywhere it never touches (program, units 0–3 with unit 3 active, VAO, array buffer, draw and read framebuffers, viewport, scissor box, clear colour, pack and unpack alignment, blend function and equation, cull mode, depth test), and `GLSnapshot` reads 22 items back after InitGL and DeInitGL (on a second instance) and after each of five draws: bindings only, additive blend on, a quarter-picture scissor on, every face culled, all at once. Each draw must match a clean context's picture exactly. The draw is square on to a viewer one width away, so both units are fetched. Negative control: the framebuffer held another picture before the draw. v0.2.0: 10 failed (InitGL left the VAO and array buffer at 0; every draw the program, active unit, units 0 and 1 and the VAO; blend, scissor and cull 191 codes off). |
+| `--construct` (v0.2.1) | **1 ms**, and no folder | The process's FIRST constructor, so it runs in a child: lntest `posix_spawn`s itself with the internal `--construct-probe DIR` flag, which times two constructors before anything else, checks the log folder does not exist, then logs one line and checks the build line precedes it. Twice: a plain folder and `it's a "log" folder` (what a shell would have had to quote). The budget is a third of the fastest `mkdir -p` the fleet's slow constructors took; measured **7 µs** (the next 2–3 µs). v0.2.0: 602 and 488 µs, inside the budget, but the folder made by the constructor, so it fails. No GL, and skipped on the software renderer. |
+| `--alpha` (v0.2.1) | **1e-5** | Both inputs premultiplied, keyed in four bands (both clear; A clear, B 128; A 128, B opaque; both opaque) in colours whose straight values differ, read through a float framebuffer at Opacity 0.25, 0.5 and 1, Ridge Shine 0 and 1, spot 0.3, Distance 2, both rasters; rows beside a band edge skipped. Asserts no channel over alpha, both-clear exactly (0,0,0,0) at Shine 0 and grey = alpha (the highlight's white) at Shine 1, alpha between the inputs' (above only by the highlight), opaque stays opaque. 1e-5 is far above float32 on order-1 numbers through a mix and an OVER and far below one 8-bit code (3.9e-3). Passes on v0.2.0 too: it guards the documented look, it found no defect. |
 | `--bench` | not asserted | No threshold is worth asserting on somebody else's GPU, on a machine shared with seven other builds. |
 
 **Negative controls live in the shipping class.** `Lenticular::SetFaultForTest`
@@ -162,6 +180,20 @@ one fault that lives in `Card.cpp` rather than the shader: worst 37 of 255), and
 `--mutation`'s one-character GLSL edit compiled into the GPU with the C++ left
 alone (worst 211 of 255) — the drift the check exists to catch.
 
+The v0.2.1 host checks carry no fault bit; each has its own control. `--host`:
+the same look through a host that hides nothing, where Squeeze off must change
+the picture. `--glstate`: the framebuffer held another picture before the draw,
+so a draw that blended onto it or never happened would show. `--alpha`: the
+shipped shader with the ridge's OVER line,
+`colour        = vec4( h ) + ( 1.0 - h ) * colour;`, replaced by the straight
+version (`colour.rgb    = vec3( h ) + ( 1.0 - h ) * colour.rgb;`, alpha left alone,
+so colour lands in transparency), compiled through the rig's fragment hook; it
+fails 2 assertions. The line is found by its exact text, spaces included: if
+that line of `Shaders.cpp` changes, `--alpha` fails with "the ridge's OVER is
+in the shipped shader, to be mutated" until the string in `tools/lntest/main.cpp`
+is updated to match. And the old code is each one's real negative: v0.2.0 fails
+`--names`, `--host`, `--glstate` and `--construct`.
+
 ### Would this hold on another rasteriser, at another raster?
 
 - `--mixer`: yes — constant regions, one source texel and one lens, as genlock
@@ -186,8 +218,17 @@ alone (worst 211 of 255) — the drift the check exists to catch.
   about the GPU's trigonometry, and the bound is where to change it.
 - `--mutation`: the default path and the hook are two compiles of the same text
   in one context; a compiler that compiled the same source two ways would fail it.
+- `--host`: yes — it compares the plugin with itself, byte for byte, through two
+  hosts on one rasteriser, and asks only that Squeeze off changes something.
+- `--glstate`: the state half is API, not raster. The picture half is exact
+  equality with a clean context on the same rasteriser, which any conforming
+  GL gives when the plugin disables what the host left on.
+- `--construct`: no GL. A slower machine moves the 7 µs, not the 1 ms budget's
+  meaning; the folder check is the one that failed on v0.2.0.
+- `--alpha`: yes — constant bands read away from their edges, and a float
+  framebuffer, so nothing depends on 8-bit rounding.
 - Two rasterisers have run all of it: this Mac's GPU and Apple's software
-  renderer, at both rasters, with the same numbers to the printed digit except the
+  renderer, at both rasters (the exceptions above), with the same numbers to the printed digit except the
   whole-card spread and `--opacity`'s last digit. llvmpipe and any other GPU have
   not.
 
@@ -295,6 +336,67 @@ the bound now carries the ridge's trigonometry per setting at 2^-10, scaled by
 that setting's Shine and HighlightWidth, and every measurement is inside its
 bound.
 
+### Resolume's habits, found for v0.2.1
+
+The first three were real defects in v0.2.0, and each has a check that fails on
+v0.2.0's code. The fourth was suspected, checked, and is the documented look.
+
+**Arena hides index 0; it does not drive it.** Up to v0.2.0 index 0 was
+Squeeze, on the reasoning that a mixer's first parameter is lost, so it should
+hold "a control whose default is right for ever". That made Squeeze off
+unreachable in Arena (v0.1.0 in 7.27.1: the panel carried 15 of 16, and the
+missing one was Squeeze). What Arena drives, from the layer fader and from
+transitions, is the control NAMED Opacity, wherever it sits (wipe in 7.29:
+Opacity ramped at index 4 and at index 0; a real control at index 0 stayed at
+its default). **So index 0 is Opacity, the one control that loses nothing by
+being hidden**, and the View group leads: View (Opacity, Angle Range, Ridge
+Shine, Light Angle), Print, Lens, About. Arena keys saved values by name, so a
+saved composition keeps its look. Never write that Arena "drives index 0", and
+never put a real control there. `--names` pins the order by literal id (the
+rest of the harness finds controls by name or enum and would pass any
+reorder); `--host` plays the hiding host (v0.2.0: 9 failed); verify.sh's oxbow
+step expects `[ 0] Opacity` and a boolean Squeeze past index 0. The OpenFX build
+has no Opacity and was left in v0.2.0's order. `CFFGLPluginInfo` still declares
+plugin version 0.1, so `oxbow probe` prints `version: 0.1`: an oddity, not
+touched in this release.
+
+**Every `ffglex::Scoped*` clears, and the host's capabilities reach the draw.**
+On a host not in the FFGL default state, InitGL left its vertex array and
+array buffer at 0 (`FFGLScreenQuad::Initialise`), and every draw left its
+program, active unit, units 0 and 1 and vertex array at 0. A host's additive
+blend added the card onto its framebuffer, its scissor clipped the card, and
+its face culling drew nothing (`--glstate` on v0.2.0: 10 failed, 191 codes
+off). **`HostGLState` (`source/GLState.h`, relay's, cut to the two units this
+plugin binds) wraps InitGL, ProcessOpenGL and DeInitGL**: it saves the bindings
+and puts them back, and turns blend, depth, cull and scissor off while the card
+draws (it writes every pixel), then restores them. Declare it before any
+`Scoped*` so it is destroyed last. Nothing else here changes GL state, but
+`--glstate` reads back framebuffers, viewport, clear colour and alignments too.
+
+**The constructor did disk work.** `diag::init()`, called from the
+constructor, made the log folder (a mkdir per level of the path) and appended
+the build line: about 0.5 ms on the process's first instance (602 and 488 µs
+in `--construct`). Arena 7.29 deinitialises one instance on another thread
+while it instantiates the next, and deletes the SDK's prototype
+mid-instantiateGL behind a slow constructor. **`diag::init()` now only switches
+logging on**; the folder, the file and the build line wait for the first line
+logged, SetHostInfo's or InitGL's. **`diag::logPath()` is empty until then**:
+anything that reads it (a test, a log message) must log first. `--construct`
+has to time the process's FIRST `Lenticular`, so it runs in a child process
+through the internal `--construct-probe DIR` flag, which `main()` handles
+before anything else is constructed; never construct a plugin before that
+branch.
+
+**The ridge's white over transparency is the look, not a leak.** Checked for
+this release, and not a defect: the highlight is premultiplied white of
+coverage h OVER everything, so at the default Ridge Shine 0.3 a keyed layer's
+transparent areas carry white streaks up to 30% alpha, and Ridge Shine 0
+removes them. `--alpha` holds the composite to exactly that (it passes on
+v0.2.0); its negative control mutates the shipped OVER line by its literal
+text, so a reformat of that one line of `Shaders.cpp` makes `--alpha` report
+that it cannot find it (FAIL "the ridge's OVER is in the shipped shader, to be
+mutated") until the string in `tools/lntest/main.cpp` matches.
+
 Inherited and avoided on cue: the scoped bindings clearing rather than restoring;
 `StoatworksAboutParams.h` needing the SDK first; the OBJECT library; the 0..1
 clamp on STANDARD defaults; the `SetTextParameter` override; GLSL reserved words
@@ -360,9 +462,14 @@ Transition context, does not list this build. A decision, not an oversight.
 **Nothing to drop.** The FFGL build has no audio, no clock, no buffer, no presets
 and no event controls but the About links, so every OpenFX frame is a pure
 function of the two inputs and the parameters at that frame's time — exactly
-what a host that renders frames out of order, alone and concurrently needs. The
-one thing that does not carry over is Squeeze being hidden: Arena hides a
-mixer's parameter 0; an OpenFX host shows it.
+what a host that renders frames out of order, alone and concurrently needs. Up
+to v0.2.0 the one thing that did not carry over was Squeeze being hidden: Arena
+hid it at the mixer's parameter 0, and an OpenFX host shows it. From v0.2.1 the
+FFGL build's index 0 is Opacity, which this build has no counterpart for (the
+host's `Transition` is the tilt), so nothing differs there; the FFGL build now
+leads with View, and this build keeps v0.2.0's order (Print, Lens, View, Ends;
+a saved project refers to its parameters by script name, above, not by
+position).
 
 **The one addition: the ends.** The lens has no end stops — the card at
 Transition 0 is A *through the lens*, stepped and ridged — so a transition that
@@ -490,8 +597,14 @@ it.
                             the uniforms (from Card.cpp) handed to the shader.
     source/Controls.*       0..1 host parameters to counts, lens pitches,
                             picture widths, radians.
+    source/GLState.h        HostGLState (relay's, from v0.2.1): the host's
+                            bindings saved and put back, blend, depth, cull
+                            and scissor off while the card draws, around
+                            InitGL, ProcessOpenGL and DeInitGL.
     source/Diag.*           a log file: the host, the inputs' sizes, what drove
-                            Opacity, each guard once.
+                            Opacity, each guard once. From v0.2.1 nothing
+                            touches the disk until the first line is logged;
+                            logPath() is empty until then.
     tools/lntest/           the offline harness. Two inputs, a float FBO.
     tools/sweep.py          no control is silently dead.
     tools/verify.sh         all of it.
@@ -543,9 +656,14 @@ sweeps across the middle of the fader travel, and both ends are still clean
 **Angle Range defaults to 8°.** At F 1.8, F tan 8° = 0.253: the ends land at the
 middle of each strip, as far from a flip as the lens allows.
 
-**Squeeze is index 0, on.** Arena hides a mixer's first parameter (three for
-three). A real interleave squeezes; off is a curiosity, not a working setting, so
-it is the one control whose default is right for ever.
+**Opacity is index 0 (from v0.2.1).** Arena hides a mixer's first parameter
+(four for four) and drives Opacity by name wherever it sits, so the tilt is the
+one control that loses nothing there. Up to v0.2.0 this decision read "Squeeze
+is index 0, on": a real interleave squeezes, so off was taken for a curiosity
+whose default could be right for ever. It worked as designed (Arena 7.27.1 hid
+Squeeze) and cost every Arena user Squeeze off; once wipe in 7.29 showed Arena
+driving Opacity at index 0 as well as at index 4, Opacity could take the slot at
+no cost. Squeeze still defaults on.
 
 **The "slight lens distortion" is coupled to Ridge Shine.** The spec's control list
 has no slot for it. At Ridge Shine s each lens shows 0.12 s of a lens width of
@@ -558,7 +676,10 @@ fraction, so at the ends it is the sampled input's alpha untouched (`--ends`
 asserts all four channels on cards whose alpha runs 64–255; Resolume's DXV demo
 clips carry alpha). The ridge highlight is composited OVER as white of coverage
 h, so a transparent picture behind a shiny sheet still shows the shine, as the
-plastic would. Premultiplied alpha is assumed, as the fleet assumes it.
+plastic would: at the default Ridge Shine of 0.3 a keyed layer's transparent
+areas carry faint white streaks (up to 30% alpha), and Ridge Shine 0 removes
+them. Premultiplied alpha is assumed, as the fleet assumes it; from v0.2.1
+`--alpha` checks keyed over keyed against exactly this.
 
 **No end stops.** Opacity 0 and 1 are not a bitwise A and B, as wipe's are: they
 are A and B *through the lens*, stepped and ridged. That is the product, but it
@@ -574,7 +695,9 @@ SDK's default declaration, left alone because saying "no" to a host that then
 behaves differently is a host behaviour nobody has measured, and the base class's
 `SetTime` only stores the value.
 
-**No presets.** Eleven controls in three groups.
+**No presets.** Eleven controls in three groups, View, Print and Lens in the
+FFGL build's order from v0.2.1. No Arena presets either: the fleet's preset kit
+cannot build or check a mixer yet.
 
 **The About block is generated** by the backend's `sync-about.py` (since
 806c9ce). The links header leaves a missing link out rather than showing a
@@ -589,12 +712,15 @@ User guide, Project page, Source on GitHub, Support the work.
 2026-09-25, at 640×360 and 320×180, on the GPU and on Apple's software
 renderer:** everything in the tolerance table, and the README's Status table
 restates it with the numbers. `tools/verify.sh` runs all of it on a fresh
-universal build: 2 shaders compile through glslc, 10 suites on the GPU and 8 on the
-software renderer (`--cpu` and `--fade` since 2026-10-03; `--fade` and `--names`
-need no GL), 11 controls swept, the pipe's three
-assertions, `plugMain` exported, `x86_64 arm64`, plist, ad-hoc codesign, `oxbow
-probe` reading SW Lenticular / LN01 / mixer / inputs 2..2 / Squeeze (boolean, on)
-at 0 / a standard Opacity; and for the OpenFX bundle, plist, ad-hoc codesign,
+universal build: 2 shaders compile through glslc, 14 suites on the GPU and 11 on
+the software renderer (`--cpu` and `--fade` since 2026-10-03; `--host`,
+`--glstate`, `--construct` and `--alpha` since v0.2.1; `--names`, `--fade` and
+`--construct` are not run on the software renderer), 11 controls swept, the
+pipe's three assertions, `plugMain` exported, `x86_64 arm64`, plist, ad-hoc
+codesign, `oxbow probe` reading SW Lenticular / LN01 / mixer / inputs 2..2 /
+Opacity (standard, 1) at `[ 0]` / a boolean Squeeze, on, past index 0 / a
+standard Opacity (up to v0.2.0 it read Squeeze at 0); and for the OpenFX
+bundle, plist, ad-hoc codesign,
 `OfxGetPlugin`, `x86_64 arm64`, and `ofxprobe` reading com.stoatworks.lenticular /
 Lenticular / Stoatworks / Transition only — plus, when `OFXPROBE` names a probe
 that can host a Transition, five renders through it against the GPU and a
@@ -615,13 +741,39 @@ One pass and two texture fetches. As genlock found, a tenth of a millisecond is
 close to what a `glFinish` round trip costs to observe, and 4K came back at 0.038,
 0.082 and 0.104 on three runs on a shared machine: take the ceiling.
 
+**Added for v0.2.1 (2026-11-29, same machine).** `tools/verify.sh` green on a
+fresh universal build: **54 ok** (46 for v0.2.0), the oxbow host step and the
+OpenFX probe step included.
+
+- **Order.** `--names`: ids 0..10 by literal id, Opacity at 0 (v0.2.0: 11
+  misplaced, and index 0 Squeeze).
+- **A hiding host.** `--host` at both rasters: 0 writes refused, the look held
+  10 of 10, Squeeze off changes the take by up to 201 codes, every frame bitwise
+  the plain rig's (v0.2.0: 9 failed).
+- **GL state.** `--glstate`: InitGL, DeInitGL and five dirtied draws hand all
+  22 items back, 0 codes off a clean context (v0.2.0: 10 failed, 191 codes off).
+- **Load.** `--construct`: the first constructor 7 µs, no folder; the first line
+  makes it under a quoted name too (v0.2.0: 602 and 488 µs, the folder made).
+- **Keyed over keyed.** `--alpha`: every assertion within 1e-5 (measured worst
+  2.97e-8) at three tilts and two shines on both rasters; the straight-OVER
+  mutation fails 2. Passes on v0.2.0 too.
+- **Unchanged picture.** Seven renders of opaque pictures, v0.2.0 against
+  v0.2.1: byte-identical.
+- **In Arena 7.29 on macOS**, through REST only: see "v0.2.1 in Arena 7.29 on
+  macOS". Not watched on screen.
+
 **Assumed, or not yet done:**
 
-- **Never loaded into Resolume on macOS.** On Windows, Arena 7.27.1 on llvmpipe
-  loads it, offers it as a Blend Mode and a transition, hides Squeeze, binds
-  Opacity to the layer fader and ramps it in a transition (above) — from REST and
-  the plugin's log. **No frame of its picture inside Resolume has been
-  captured**, so a correct render there is not claimed, and the pop at a
+- **In Resolume on macOS, only driven through REST.** v0.2.1 in Arena 7.29 lists
+  its controls, hides Opacity and takes the values written (below); nobody
+  watched it on screen, and the fader and transition tilt were not re-measured
+  on macOS. The v0.2.1 fixes (`HostGLState`, the quiet constructor, the order)
+  are proven by the harness against what Arena does, not watched in Arena. On
+  Windows, Arena 7.27.1 on llvmpipe loads v0.1.0, offers it as a Blend Mode and
+  a transition, hides Squeeze (then index 0), binds Opacity to the layer fader
+  and ramps it in a transition (below) — from REST and the plugin's log. v0.2.1
+  on Windows: WINDOWS_PENDING. **No frame of its picture inside Resolume has
+  been captured**, so a correct render there is not claimed, and the pop at a
   transition's end is inferred.
 - **CI and Windows**: both workflows ran green on the first push (MSVC compiled
   the first time; the fleet's hazards were checked before it).
@@ -664,7 +816,8 @@ what reached the mixer. The answers to the build's four open questions:
    `'SW Lenticular' uid: LN01 category: 2`; the mixer's REST panel carries 15 of
    the 16 declared parameters, and the missing one is Squeeze, parked there on
    purpose. So Squeeze off is unreachable in Arena, and its default (on) is what
-   every Arena user gets.
+   every Arena user gets. (History: from v0.2.1 index 0 is Opacity and Squeeze
+   is reachable; see the traps and "v0.2.1 in Arena 7.29 on macOS".)
 2. **`Opacity` is the layer's opacity fader — from inside the plugin.** Layer
    opacity 0.2, 0.85, 0.5 and 1.0 read back as the mixer's `Opacity`, and the
    diag log recorded `Opacity 0.200000 at frame 41`, `0.850000 at frame 61`,
@@ -696,6 +849,28 @@ and initialised on Mesa llvmpipe 26.2.0 (`GL vendor=Mesa renderer=llvmpipe`),
 so Mesa has now seen them; no error lines in either log. The layer's instance
 started at Opacity 0.5 because the layer's fader was there when the probe
 mounted it.
+
+### v0.2.1 in Arena 7.29 on macOS
+
+v0.2.1, installed into Extra Effects, loaded by
+**Resolume Arena 7.29.0** (revision 33052) on this Mac on 2026-11-29: Arena's
+log loads the bundle and registers `'SW Lenticular' uid: LN01 category: 2`.
+Driven only through Arena's REST API, with SW Lenticular selected as **layer 1's
+blend mode**:
+
+- SW Lenticular is listed among the blend modes.
+- **15 controls** are listed, starting Angle Range, Ridge Shine, Light Angle,
+  Squeeze, Interleave Pitch, Bleed, Lens Pitch, Focal Length, Focus Spot,
+  Distance (then the About block). **Opacity, now index 0, is the hidden one.**
+- **Squeeze switched off**, and Ridge Shine and Distance, took the values
+  written and read them back: the control v0.1.0's Arena run could not reach is
+  reachable.
+
+Not done there: nobody watched it on screen, no frame of its picture was
+captured, and the layer fader and a transition driving Opacity were not
+re-measured on macOS for this release (that rests on v0.1.0's Windows run above
+and on wipe in 7.29). The preset kit has no mixer support, so this was a
+one-off REST probe, not `arena_presets.py check`.
 
 ---
 
@@ -783,8 +958,12 @@ checks it. Repeat with the scratch `drive.py` shape (read back in an
   the plugin's default of 1. In Arena it is the layer's opacity fader,
   measured on this plugin in Arena 7.27.1 (see "What Lenticular showed in
   Arena"), and the disclosure says so.
-- **Squeeze is shown**, although Arena hides a mixer's parameter 0: a browser
-  does not, and hiding it would be inventing a host behaviour. Disclosed.
+- **Opacity, parameter 0, is shown**, although Arena hides a mixer's parameter
+  0: a browser does not, the page has no layer fader to drive it by name, and
+  hiding it would be inventing a host behaviour. Disclosed. From v0.2.1 the
+  page's `PARAMS` follows the plugin's new order (View first, Opacity at 0);
+  up to v0.2.0 parameter 0 was Squeeze, and the page showed it although Arena
+  hid it.
 - **"Rock the card" is a transport checkbox, not a parameter**, on by default
   (`?rock=0` turns it off; off by default in embed mode, `?rock=1` there). It
   sets the Opacity slider to 0.5 + 0.5 cos( 2 pi t / 6 s ) of the page's clock,

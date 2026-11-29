@@ -23,8 +23,9 @@ than captured from Resolume. Each 21-pixel lens shows one sample of whichever pi
 focus lands on; the ridges catch the light as thin stripes; and because the print
 misses the lens, the flip happens in bands about a third of the picture apart.*
 
-> **Before you rely on this:** released at **v0.2.0**, which added the OpenFX
-> transition for Resolve and Vegas, and still early days. The optics
+> **Before you rely on this:** this is **v0.2.1**, and still early days. v0.2.0 added the
+> OpenFX transition for Resolve and Vegas; v0.2.1 makes Squeeze reachable in Resolume
+> (see *Start here*) and leaves Resolume's drawing state as it found it. The optics
 > are measured, not just asserted. An offline harness drives the plugin itself with two
 > inputs at two different sizes, on the GPU and on Apple's software renderer. Tilted
 > all the way, the card is A or B sampled at the lens pitch, **0 bytes wrong** in all
@@ -33,12 +34,15 @@ misses the lens, the flip happens in bands about a third of the picture apart.*
 > **0.0009 cycles per picture width**, and the bands sweep by the predicted phase. A
 > near viewer's flip lands at D sin T to **0.001 px**. Every check carries a negative
 > control that fails, and all 11 controls change the picture.
-> It's **never been loaded into Resolume on macOS**.
+> On macOS, Resolume has only driven v0.2.1 through Arena's REST API: it loads in Arena
+> 7.29, is listed among the blend modes, shows 15 controls with Opacity hidden, and
+> Squeeze, Ridge Shine and Distance take the values written. Nobody has watched it on
+> screen there, and the tilt from the fader wasn't re-measured on macOS.
 > On Windows, a build of v0.1.0 loads in Resolume Arena 7.27.1, is offered as a layer's
 > Blend Mode and as a transition, has its tilt driven by the layer's opacity fader and by
-> a layer transition, and hides only Squeeze, as designed. That was on software
-> rendering, and no picture of it inside Resolume has been captured, so a correct render
-> there isn't shown yet.
+> a layer transition, and hides only Squeeze, which was its first control then. That was
+> on software rendering, and no picture of it inside Resolume has been captured, so a
+> correct render there isn't shown yet. v0.2.1 on Windows: WINDOWS_PENDING.
 > The OpenFX transition renders with a C++ copy of the plugin's shader, compared with
 > the graphics card's render pixel by pixel to within 0.65 of 255, and in a test
 > OpenFX host it matches the Resolume plugin's picture to 1 of 255. In
@@ -143,7 +147,8 @@ parameter arithmetic and a line-for-line copy of its shader. The differences:
   Length), and the plain clip is the next frame. A longer End Length or a longer
   transition makes the trace fainter. **Ends = Cut** shows the card from the first
   frame to the last, cutting to it and away from it, which is what Resolume does.
-- **Squeeze is shown.** Resolume hides it; an OpenFX host shows every control.
+- **The groups come in v0.2.0's order**: Print, Lens, View, then Ends. From v0.2.1
+  Resolume lists View first (see *Start here*); the controls are the same.
 - **Only hosts with OpenFX transitions list it.** It isn't offered as a clip effect
   anywhere, and Nuke, which has no OpenFX transitions, doesn't show it at all.
 - Clips of another size than the timeline are stretched to fill it, as Resolume
@@ -161,6 +166,17 @@ on 8 threads of an M4 Max, 40 ms on one.
 opacity fader. So once SW Lenticular is the upper layer's blend mode, that layer's
 opacity is the tilt: at 0 the card is turned to show the layer below, at 1 this
 layer, and at 0.5 it's seen square on, which is where it flips.
+
+**You won't find Opacity on the mixer's panel, and that's on purpose.** Resolume Arena
+hides a mixer's first control, and drives the control named Opacity by its name, wherever
+it sits. So from v0.2.1 Opacity is Lenticular's first control, the one it loses nothing by
+hiding, and every other control can be reached. The panel reads **View** (Angle Range,
+Ridge Shine, Light Angle), then **Print** (Squeeze, Interleave Pitch, Bleed), then
+**Lens** (Lens Pitch, Focal Length, Focus Spot, Distance), then **About**. Arena stores
+values by name, so a composition saved with v0.2.0 keeps its settings. Up to v0.2.0 the
+first control was Squeeze, so Arena hid it and it was always on, and the panel showed an
+Opacity slider of its own that the layer's fader overrode, so it never did anything; it's
+gone.
 
 **When you first choose SW Lenticular, you see this layer, through the lens.** Opacity
 defaults to 1 and in Resolume the layer's fader is usually at 1 anyway. It isn't
@@ -183,14 +199,37 @@ Then, in this order:
 
 ---
 
+## View
+
+**Opacity**: the tilt. In Resolume this is the **layer's opacity fader**, and the
+control isn't on the mixer's panel: it's the first control, which Arena hides, and Arena
+drives it from the fader by its name. See *Start here*.
+
+**Angle Range** (0 to 45°; 8° by default): how far Opacity 0 and 1 tilt the card either
+side of square on. At the default Focal Length, 8° lands the ends in the middle of
+each strip, as far from a flip as the lens allows. Above 15.5° the fader crosses the
+edge of the viewing zone.
+
+**Ridge Shine** (0 to 1; 0.3 by default): the ridges' highlight and edge shading, and a
+slight residual magnification in each lens. At 0 the lens is ideal. The highlight is
+white laid over everything, transparent parts of the picture included, as the plastic
+would catch the light whatever is printed under it. So on a keyed layer, at the default
+0.3, the transparent areas carry faint white streaks, up to 30% opaque. Set Ridge Shine
+to 0 to remove them.
+
+**Light Angle** (−60° to +60°; 25° by default): where the light comes from, which moves
+the highlight across each ridge.
+
+---
+
 ## Print
 
 **Squeeze** (on): whether each strip holds its picture's band of one lens width,
 squeezed into half a lens as a real interleave does (on), or is a window on the
-picture where it is (off). **Resolume Arena doesn't show a mixer's first parameter**,
-and Squeeze is first on purpose: its default is right if nobody can ever reach it.
-Checked in Arena 7.27.1: of the sixteen parameters, Squeeze is the one it hides, so in
-Resolume Arena the strips are always squeezed.
+picture where it is (off). From v0.2.1 you can switch it off in Resolume. Up to v0.2.0
+it was the mixer's first control, which Resolume Arena hides (checked in Arena 7.27.1:
+of the sixteen parameters, Squeeze was the one it hid), so in Arena the strips were
+always squeezed.
 
 **Interleave Pitch** (4 to 480 periods across the picture width, geometric; 60 by
 default): how many A-and-B strip pairs the print has across the picture. It's on the
@@ -224,24 +263,6 @@ widths by default): how far away the viewer is. A near viewer sees each column a
 own angle, so the flip travels across the card, landing at D sin T from the centre for
 a tilt T. At the top of the slider the viewer is at infinity and the whole card flips
 at once.
-
----
-
-## View
-
-**Opacity**: the tilt. In Resolume this is the **layer's opacity fader**, and the
-mixer's own Opacity control is overridden by it; see *Start here*.
-
-**Angle Range** (0 to 45°; 8° by default): how far Opacity 0 and 1 tilt the card either
-side of square on. At the default Focal Length, 8° lands the ends in the middle of
-each strip, as far from a flip as the lens allows. Above 15.5° the fader crosses the
-edge of the viewing zone.
-
-**Ridge Shine** (0 to 1; 0.3 by default): the ridges' highlight and edge shading, and a
-slight residual magnification in each lens. At 0 the lens is ideal.
-
-**Light Angle** (−60° to +60°; 25° by default): where the light comes from, which moves
-the highlight across each ridge.
 
 ---
 
@@ -298,8 +319,18 @@ the lens*. Raise Lens Pitch for finer steps, lower Ridge Shine for fainter ridge
 **The flip happens in stripes that won't go away.** Interleave Pitch and Lens Pitch
 aren't matched. Set them to the same slider value.
 
-**Moving the Opacity slider does nothing.** That's Resolume overriding it with the
-layer's opacity fader. Use the layer's fader.
+**There's no Opacity slider on the mixer's panel.** From v0.2.1 that's on purpose: the
+tilt is the layer's opacity fader. Use the layer's fader. (Up to v0.2.0 the panel had an
+Opacity slider that did nothing, because the fader overrode it.)
+
+**Squeeze isn't on the panel, or can't be switched off.** Before v0.2.1 Arena hid
+Squeeze, so it couldn't be switched off there. Update to v0.2.1. Even then it only
+changes which part of the picture each lens samples, so it shows most on coarse lenses
+(a low Lens Pitch).
+
+**A keyed layer shows faint white streaks where it's transparent.** That's the ridge
+highlight, which is white laid over the whole sheet. Lower **Ridge Shine**, or set it to
+0 to remove them.
 
 **Focus Spot and Bleed do nothing.** At the ends of the tilt the focus sits in the
 middle of one strip, so neither shows. Move the fader to the middle.
@@ -326,32 +357,50 @@ It records the host's name and version and the file it was loaded from, the GL
 vendor, renderer and version, the first frame's input sizes, each Opacity change (up
 to 400 an instance, numbered, so a transition's own instances can be told from the
 layer's), the last Opacity when an instance is freed, and an error line if the shader
-failed to compile.
+failed to compile. From v0.2.1 the folder and the file are made with the first line
+logged, when Resolume first tells the plugin about itself or sets up its graphics, not
+when Resolume creates the mixer. That took about half a millisecond off creating the
+first one.
+
+From v0.2.1 the mixer also gives Resolume its drawing state back exactly as it found it,
+and blending, a scissor or face culling that Resolume left switched on no longer changes
+its picture. Before, it left some of Resolume's bindings cleared after every frame, and
+any of those three left on would add the card onto what was underneath, clip it, or stop
+it being drawn. That was found and fixed with the offline harness; it hasn't been seen
+happening in Resolume.
 
 ---
 
 ## Known limits
 
-- **Squeeze is hidden in Resolume.** Arena doesn't show a mixer's first parameter,
-  so Lenticular puts Squeeze there on purpose, and in Resolume it's always on.
-  Checked with Lenticular in Arena 7.27.1 on Windows: the one hidden control is
-  Squeeze.
-- **The tilt is the layer's opacity.** In Resolume the mixer's own Opacity slider is
-  overridden by the layer's opacity fader, so it can't be set or automated
-  separately. A layer **transition** does drive it (checked in Arena 7.27.1: a 2 s
-  transition ran its own instance of the mixer from Opacity 0.007 to 0.944), and it
-  ends with the pop described under *If it looks wrong*.
-- **Never loaded into Resolume on macOS.** In Resolume on Windows it has run only on
-  software rendering, and its picture there hasn't been captured. No graphics card
-  but the Mac it was built on has run it.
+- **Opacity isn't on the panel in Resolume.** Arena doesn't show a mixer's first
+  control, so from v0.2.1 Lenticular puts Opacity there, the one control Arena drives
+  by name from the layer's fader anyway. Up to v0.2.0 the hidden control was Squeeze
+  (checked with Lenticular in Arena 7.27.1 on Windows), so in Resolume it was always on.
+- **The tilt is the layer's opacity.** In Resolume the tilt follows the layer's
+  opacity fader, so it can't be set or automated separately. A layer **transition**
+  does drive it (checked with v0.1.0 in Arena 7.27.1: a 2 s transition ran its own
+  instance of the mixer from Opacity 0.007 to 0.944), and it ends with the pop
+  described under *If it looks wrong*.
+- **In Resolume on macOS, only driven through Arena's REST API.** v0.2.1 loads in
+  Arena 7.29, is listed among the blend modes and shows 15 controls with Opacity
+  hidden, and Squeeze, Ridge Shine and Distance take the values written. Nobody has
+  watched it on screen, and the tilt from the fader and from a transition wasn't
+  re-measured on macOS for this release; the v0.2.1 fixes are proven by the offline
+  harness, not in Resolume. In Resolume on Windows it has run only on software
+  rendering (v0.1.0), and its picture there hasn't been captured. v0.2.1 on Windows:
+  WINDOWS_PENDING. No graphics card but the Mac it was built on has run it.
 - **The optics are a model**: a thin lens in air (no refraction into the plastic), a
   box focus spot, a print with linear ramps, the viewer's eye as a point. The ridge
   highlight, the edge shading and the residual magnification are looks, not a
   measurement of any sheet.
 - **Vertical lenticules only**, and **two frames only**: the ghost is the in-between.
 - **Output alpha is the seen picture's**: the mix of A's and B's alpha by how much of B
-  the lens sees, with the ridge highlight laid over it.
-- **No presets.**
+  the lens sees, with the ridge highlight laid over it as white. So at the default
+  Ridge Shine of 0.3 a keyed layer's transparent areas carry faint white streaks, up
+  to 30% opaque; Ridge Shine 0 removes them. That's the intended look, and from v0.2.1
+  the offline harness checks it's the only thing the sheet adds to a transparent area.
+- **No presets.** Resolume's preset menu has no Lenticular presets yet.
 - **The OpenFX transition has been in one production host**, DaVinci Resolve Studio
   21.1 on macOS, on the Edit page: the clips the right way round, the frames either
   side of it the clips exactly, and every frame of it identical to a test OpenFX

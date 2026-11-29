@@ -6,9 +6,11 @@ A printed lenticular sheet that shows one layer or the other, as an FFGL
 Transition** (`Lenticular.ofx.bundle`, macOS universal / Win64 / Linux x86-64)
 for Resolve and Vegas, rendered on the CPU. MIT. Public at
 github.com/stoatworks-labs/lenticular, released v0.2.0 (which added the OpenFX
-build); loaded in Resolume
-Arena 7.27.1 on Windows (AGENTS.md, "What Lenticular showed in Arena"), never on
-macOS. The fleet's fourth mixer, after genlock, wipe and relay.
+build). **v0.2.1** puts Opacity at index 0 (Squeeze reachable in Arena), hands the
+host's GL state back and does no disk work in the constructor. v0.1.0 was loaded
+in Resolume Arena 7.27.1 on Windows (AGENTS.md, "What Lenticular showed in
+Arena"); v0.2.1 in Arena 7.29 on macOS, through REST only. v0.2.1 on Windows:
+WINDOWS_PENDING. The fleet's fourth mixer, after genlock, wipe and relay.
 
 Read `AGENTS.md` before changing the geometry, the coverage integral or any
 tolerance in the harness. Read `~/Projects/resolume/genlock/AGENTS.md` (the
@@ -47,9 +49,13 @@ touching `ProcessOpenGL`.
   SIGPIPE is ignored: a closed stdout is exit 1.
 
 ## Verify
-- Everything: `tools/verify.sh` (fresh universal build + every check, ~20 s here)
-- No name over 16 characters or duplicated, parameter 0 is Squeeze (boolean,
-  on), the tilt is Opacity, the pitches default matched: `./build/lntest --names`
+- Everything: `tools/verify.sh` (fresh universal build + every check, ~20 s here;
+  54 ok from v0.2.1: 14 suites on the GPU, 11 on the software renderer, the
+  oxbow step and the OpenFX probe step among them)
+- No name over 16 characters or duplicated, parameter 0 is Opacity (standard,
+  1), the tilt is Opacity, the pitches default matched, and ids 0..10 in the
+  declared order **by literal id** (the rest of the harness looks controls up by
+  name or enum, so would pass any reorder): `./build/lntest --names`
 - Two inputs, two sizes, two MaxUVs, and the guards: `./build/lntest --mixer`
 - Tilted all the way, A or B sampled at the lens pitch, bitwise, alpha
   included, Squeeze on and off: `./build/lntest --ends`
@@ -63,6 +69,28 @@ touching `ProcessOpenGL`.
   settings, with three negative controls: `./build/lntest --cpu`
 - The OpenFX build's ends — exactly the clips at 0 and 1, a smooth ramp, the
   plain picture bit for bit — with no GL: `./build/lntest --fade`
+- The host's habits (v0.2.1; `--host`, `--glstate` and `--construct` fail on
+  v0.2.0's code):
+  - `./build/lntest --host`: a host that refuses panel writes to index 0 and
+    drives the fader by the NAME Opacity, as Arena does. Every control of a
+    look is held, Squeeze off included, and the takes are bitwise those through
+    a host that hides nothing (its negative control)
+  - `./build/lntest --glstate` (320x180): a dirtied host (program, four units,
+    VAO, buffer, framebuffers, viewport, clear colour, alignments, blend
+    function, depth test; then blend, scissor and cull on, singly and together)
+    is handed back unchanged after InitGL, DeInitGL and every draw, and the
+    picture is 0 codes off a clean context's
+  - `./build/lntest --construct` (no GL): the process's first constructor,
+    timed in a CHILD process (lntest re-runs itself with the internal
+    `--construct-probe DIR` flag, so nothing constructs before it), under 1 ms
+    and no log folder made; the first line logged makes it, through a folder
+    name with a quote in it too
+  - `./build/lntest --alpha`: keyed over keyed in a float framebuffer, valid
+    premultiplied everywhere, the ridge as white of its coverage and nothing
+    else; its negative control mutates the shipped ridge OVER line by its
+    literal text
+- The software renderer skips `--names`, `--fade` and `--construct` (not GL,
+  or not the rasteriser's)
 - The OpenFX bundle loads and describes as a Transition:
   `../resolume-ofx-bridge/build/ofxprobe --dir build`. The bridge's origin/main
   probe cannot render a transition (Filter context only). A probe that can
@@ -82,7 +110,7 @@ touching `ProcessOpenGL`.
   before running it around an Arena session (verify.sh does).
 
 Every numeric check runs at 640x360 and 320x180 (`--mixer` at 320x200 and
-320x180) and carries its own negative control.
+320x180, `--glstate` at 320x180 only) and carries its own negative control.
 
 ## Notes
 - **This is an `FF_MIXER`.** The type is the eighth argument of
@@ -106,17 +134,34 @@ Every numeric check runs at 640x360 and 320x180 (`--mixer` at 320x200 and
   before A's: at a zero spot on the edge u = 0.5 exactly, B is right.
 - **Opacity is the tilt, and the name is load-bearing.** Resolume binds a
   mixer parameter named `Opacity` to the layer's opacity fader and a transition
-  ramps it (measured on genlock, wipe and relay). 0 is −Angle Range (A), 1 is
-  +Angle Range (B), 0.5 exactly square on.
-- **Parameter 0 is sacrificial.** Resolume Arena does not expose a mixer's first
-  parameter (three for three). So index 0 is `Squeeze`, whose default (on) is
-  right if it can never be reached. `--names` and `verify.sh`'s oxbow step
-  assert it.
+  ramps it, by NAME, wherever it sits (measured on genlock, wipe, relay and
+  this plugin; wipe in 7.29 with Opacity at index 4 and at 0). 0 is −Angle
+  Range (A), 1 is +Angle Range (B), 0.5 exactly square on.
+- **Index 0 is Opacity, because Arena HIDES index 0** from its panel and REST
+  (four mixers for four). It does not drive index 0; it drives the control
+  named Opacity. So Opacity is the one control that loses nothing by being
+  hidden. Up to v0.2.0 index 0 was Squeeze and Squeeze off was unreachable in
+  Arena. The FFGL order is View (Opacity, Angle Range, Ridge Shine, Light
+  Angle), Print, Lens, About; Arena keys saved values by name, so the reorder
+  kept compositions. `--names` (by literal id), `--host` and `verify.sh`'s
+  oxbow step (`[ 0] Opacity`, a boolean Squeeze past index 0) assert it.
+  Never put a real control at index 0. The OpenFX build was left in v0.2.0's
+  order (Print, Lens, View, Ends) and has no Opacity.
+- **`HostGLState` (`source/GLState.h`, relay's) wraps InitGL, ProcessOpenGL
+  and DeInitGL**: the host's program, active unit, units 0 and 1, VAO and
+  array buffer put back; blend, depth, cull and scissor off while the card
+  draws (it writes every pixel), then restored. Declare it BEFORE any
+  `ffglex::Scoped*`, so it is destroyed last. `--glstate` checks it.
 - **The two pitches share one mapping**, so equal slider positions are equal
   pitches bit for bit and `PitchRatio` is exactly 1.0.
 - **Output alpha is the seen picture's**: the mix of A's and B's alpha by the
   B fraction; the ridge highlight is composited OVER as white of coverage h. At
-  Ridge Shine 0 the alpha is the sampled input's, untouched (`--ends`).
+  Ridge Shine 0 the alpha is the sampled input's, untouched (`--ends`). So at
+  the default 0.3 a keyed layer's transparent areas carry faint white streaks
+  (up to 30% alpha): the documented look, guarded by `--alpha`, whose negative
+  control finds the shader's `colour        = vec4( h ) + ( 1.0 - h ) * colour;`
+  line by its exact text. Change that line and `--alpha` reports it cannot find
+  it: update the string in `tools/lntest/main.cpp` with it.
 - **No clock, no buffer, no state across frames.** A resize has nothing to
   clear. `SetTime` is not overridden.
 - **Predictions are made from what the harness ASKED** (`asked()`: the params
@@ -144,7 +189,9 @@ Every numeric check runs at 640x360 and 320x180 (`--mixer` at 320x200 and
   `.github/workflows/deploy.yml` also ships it on every push to main that
   touches more than docs. Change a shader, Controls.cpp, Lens.h or
   ProcessOpenGL and the demo needs the same change -- the checker catches only
-  the shaders. See AGENTS.md, "The browser demo".
+  the shaders. Its `PARAMS` list follows the plugin's declaration order (View
+  first, Opacity at 0, from v0.2.1); keep it so by hand. See AGENTS.md, "The
+  browser demo".
 - FFGL id is `LN01`. Display name `SW Lenticular`.
 - **The OpenFX build** (`source/ofx/LenticularOFX.cpp`): identifier
   `com.stoatworks.lenticular`, label `Lenticular`, group `Stoatworks`, bundle
@@ -176,9 +223,13 @@ Every numeric check runs at 640x360 and 320x180 (`--mixer` at 320x200 and
   `scripts/build_guides.py lenticular`.
 
 ## Not done yet
-- **Never loaded into Resolume on macOS.** On Windows (Arena 7.27.1, llvmpipe)
-  it was probed by REST + its log, and no frame of its picture there has been
-  captured.
+- **In Resolume on macOS, only driven through REST.** v0.2.1 in Arena 7.29: SW
+  Lenticular listed as a blend mode, 15 controls starting Angle Range, Opacity
+  hidden, Squeeze off and Ridge Shine and Distance written and read back. Not
+  watched on screen; the fader and transition tilt not re-measured on macOS.
+  On Windows (Arena 7.27.1, llvmpipe) v0.1.0 was probed by REST + its log, and
+  no frame of its picture there has been captured. v0.2.1 on Windows:
+  WINDOWS_PENDING.
 - **The OpenFX transition has been in Resolve, never in Vegas.** It matches
   the GPU per pixel on its own (`--cpu`) and through a test OFX host with a
   Transition context (1 of 255), and DaVinci Resolve Studio 21.1 (macOS, Edit
@@ -191,7 +242,15 @@ Every numeric check runs at 640x360 and 320x180 (`--mixer` at 320x200 and
 ## Diagnostics
 
 `source/Diag.{h,cpp}` — log file only, no crash handler (this runs inside
-Resolume). It records the host, the first frame's input sizes and paddings, the
-first 16 changes of Opacity (what drove it), and each guard once.
+Resolume). It records the host, the first frame's input sizes and paddings, up
+to 400 changes of Opacity an instance (`kOpacityLines`; what drove it), the last
+Opacity at DeInitGL, and each guard once.
+
+From v0.2.1 `diag::init()`, which the constructor calls, touches no disk, clock
+or environment: the folder (mkdir(2)), the file and the build line wait for the
+first line logged, SetHostInfo's or InitGL's. **`diag::logPath()` is empty
+until then**, so never read it before something has been logged. Keep disk
+work out of the constructor: Arena 7.29 deinitialises one instance on another
+thread while it instantiates the next (`--construct`).
 
     ~/Library/Logs/lenticular/lenticular.YYYY-MM-DD.log
