@@ -10,7 +10,7 @@
 
         lntest --out /tmp/frame.png     a picture, through the real plugin
         lntest --list                   every parameter, for the sweep
-        lntest --names                  no name over 16 characters or duplicated; index 0 is Squeeze
+        lntest --names                  no name over 16 characters or duplicated; index 0 is Opacity; the order by id
         lntest --mixer                  two inputs, two MaxUVs, and the guards
         lntest --ends                   tilted all the way, A or B sampled at the lens pitch, bitwise
         lntest --flip                   the whole card flips at the angles the lens predicts
@@ -20,6 +20,11 @@
         lntest --mutation               one character of the shipped GLSL fails a check
         lntest --cpu                    the OpenFX build's CPU twin of the shader matches the GPU
         lntest --fade                   the OpenFX build's ends: the clips exactly at 0 and 1, no kink
+        lntest --host                   a host that hides index 0 and drives Opacity by name, as
+                                        Arena does: every other control reachable, Squeeze included
+        lntest --glstate                the host's GL state as it was; a dirty host, the same picture
+        lntest --construct              the first constructor: microseconds, no disk
+        lntest --alpha                  premultiplied: keyed over keyed, the ridge as white of its coverage
         lntest --bench                  ms/frame at 720p through 4K
         lntest --pipe                   raw frames in, raw frames out (two inputs)
 
@@ -47,16 +52,25 @@
 
 #include "Card.h"
 #include "Controls.h"
+#include "Diag.h"
 #include "Lens.h"
 #include "Lenticular.h"
 #include "Shaders.h"
 
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
+#include <crt_externs.h>
+#include <dirent.h>
+#include <ftw.h>
+#include <mach-o/dyld.h>
+#include <spawn.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <zlib.h>
 
 #include <algorithm>
 #include <chrono>
+#include <climits>
 #include <cmath>
 #include <complex>
 #include <csignal>
@@ -65,6 +79,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <sstream>
 #include <string>
@@ -868,20 +883,46 @@ int runNames()
 	}
 	std::printf( "\n  %d over the limit or duplicated, of %u names\n", over, static_cast< unsigned >( Lenticular::PT_COUNT ) );
 
-	//Index 0 is sacrificial: Resolume Arena does not expose a mixer's first
-	//parameter (measured on genlock, wipe and relay), so it must be a
-	//control whose default is right for ever. This checks the declaration;
-	//only Arena can say which parameter it actually hides.
+	//Index 0 is the tilt: Arena hides a mixer's first parameter from its
+	//panel and REST, so whatever sits there cannot be set in Arena, and it
+	//drives the control named Opacity by name, from the layer fader and from
+	//transitions, wherever it sits. So Opacity -- a standard 0..1, default 1
+	//-- is the one control that loses nothing by sitting there. Up to 0.2.0
+	//Squeeze did, and Squeeze off could not be reached in Arena. This checks
+	//the declaration; --host plays such a host; only Arena can say what it
+	//hides.
 	const char* first  = plugin.GetParamName( 0 );
-	const bool firstOk = first != nullptr && std::strcmp( first, "Squeeze" ) == 0 && plugin.GetParamType( 0 ) == FF_TYPE_BOOLEAN
+	const bool firstOk = first != nullptr && std::strcmp( first, "Opacity" ) == 0 && plugin.GetParamType( 0 ) == FF_TYPE_STANDARD
 	                     && plugin.GetFloatParameter( 0 ) == 1.0f;
-	std::printf( "  %s  parameter 0, which Arena hides, is %s (boolean, default on)\n", firstOk ? "ok  " : "FAIL", first ? first : "(none)" );
+	std::printf( "  %s  parameter 0, which Arena hides, is %s (standard, default 1), which Arena drives by name\n", firstOk ? "ok  " : "FAIL",
+	             first ? first : "(none)" );
 	const char* opacity  = plugin.GetParamName( Lenticular::PT_OPACITY );
 	const bool opacityOk = opacity != nullptr && std::strcmp( opacity, "Opacity" ) == 0 && plugin.GetParamType( Lenticular::PT_OPACITY ) == FF_TYPE_STANDARD;
 	std::printf( "  %s  the tilt is named Opacity, which Arena binds to the layer fader\n", opacityOk ? "ok  " : "FAIL" );
 	const bool matched = plugin.GetFloatParameter( Lenticular::PT_LENS_PITCH ) == plugin.GetFloatParameter( Lenticular::PT_INTERLEAVE_PITCH );
 	std::printf( "  %s  the two pitches default to the same slider position (matched, no moire)\n", matched ? "ok  " : "FAIL" );
-	return over == 0 && firstOk && opacityOk && matched ? 0 : 1;
+
+	//The order, pinned by LITERAL id. Everything else in the harness looks a
+	//control up by name or by its enum, which moves with the code, so it
+	//would pass any reorder; this table is what says index 0 is the tilt and
+	//each group is one run.
+	static const char* const kById[] = { "Opacity", "Angle Range",  "Ridge Shine",  "Light Angle", "Squeeze",   "Interleave Pitch",
+		                                 "Bleed",   "Lens Pitch",   "Focal Length", "Focus Spot",  "Distance" };
+	constexpr unsigned int kNamed    = sizeof( kById ) / sizeof( kById[ 0 ] );
+	int misplaced                    = 0;
+	for( unsigned int id = 0; id < kNamed; ++id )
+	{
+		const char* name = plugin.GetParamName( id );
+		if( name == nullptr || std::strcmp( name, kById[ id ] ) != 0 )
+		{
+			std::printf( "  id %u is %s, wanted %s\n", id, name ? name : "(none)", kById[ id ] );
+			++misplaced;
+		}
+	}
+	const bool countOk = kNamed == Lenticular::PT_ABOUT_FIRST;
+	std::printf( "  %s  ids 0..%u are in the declared order, by literal id (%d misplaced%s)\n", misplaced == 0 && countOk ? "ok  " : "FAIL",
+	             kNamed - 1, misplaced, countOk ? "" : "; the table and the enum disagree on the count" );
+	return over == 0 && firstOk && opacityOk && matched && misplaced == 0 && countOk ? 0 : 1;
 }
 
 //---------------------------------------------------------------------------
@@ -2350,6 +2391,680 @@ int runFade()
 }
 
 //---------------------------------------------------------------------------
+// Shared by the host-habit checks below.
+//---------------------------------------------------------------------------
+int maxByteDifference( const Image& a, const Image& b )
+{
+	if( a.size() != b.size() )
+		return 255;
+	int worst = 0;
+	for( size_t i = 0; i < a.size(); ++i )
+		worst = std::max( worst, std::abs( static_cast< int >( a[ i ] ) - static_cast< int >( b[ i ] ) ) );
+	return worst;
+}
+
+int takeDifference( const std::vector< Image >& a, const std::vector< Image >& b )
+{
+	int worst = a.size() == b.size() ? 0 : 255;
+	for( size_t i = 0; i < a.size() && i < b.size(); ++i )
+		worst = std::max( worst, maxByteDifference( a[ i ], b[ i ] ) );
+	return worst;
+}
+
+//---------------------------------------------------------------------------
+// --host: a host that hides index 0 and drives Opacity by name, as Arena does.
+//---------------------------------------------------------------------------
+/// Resolume Arena does not show a mixer's FIRST parameter on its panel or
+/// over REST, so a control there cannot be set in Arena; and it drives the
+/// control named Opacity by NAME, from the layer fader and from transitions,
+/// wherever Opacity sits (wipe in Arena 7.29: the fader and a transition
+/// reached Opacity at index 4, and at index 0, and left the control at index
+/// 0 at its default). This plays that host: a panel write lands only if the
+/// control is not index 0, and the fader is written by the name Opacity.
+/// Up to 0.2.0 Squeeze was index 0, and this is the check it fails: Squeeze
+/// off could not be reached in Arena (Lenticular in Arena 7.27.1: the panel
+/// carried 15 of 16 parameters, and the missing one was Squeeze).
+struct ArenaLikeHost
+{
+	Rig& rig;
+	int refused = 0;
+
+	/// The panel, or REST: by name, and never index 0.
+	void Panel( const std::string& name, float value )
+	{
+		for( unsigned int id = 0; id < Lenticular::PT_ABOUT_FIRST; ++id )
+		{
+			const char* declared = rig.plugin.GetParamName( id );
+			if( declared != nullptr && name == declared )
+			{
+				if( id == 0 )
+					++refused;
+				else
+					rig.plugin.SetFloatParameter( id, value );
+				return;
+			}
+		}
+	}
+
+	/// The layer fader, or a transition: the control named Opacity.
+	void Fader( float value )
+	{
+		rig.Set( "Opacity", value );
+	}
+};
+
+struct LookSetting
+{
+	const char* name;
+	float value;
+};
+
+/// A look an operator might set on the panel: every control off its default,
+/// on fat lenses so a strip's contents show. Squeeze is the one in question.
+std::vector< LookSetting > hostLook( float squeeze )
+{
+	return { { "Squeeze", squeeze },
+		     { "Interleave Pitch", ParamForPitch( 24.0 ) },
+		     { "Bleed", ParamForBleed( 0.3 ) },
+		     { "Lens Pitch", ParamForPitch( 24.0 ) },
+		     { "Focal Length", ParamForFocal( 2.4 ) },
+		     { "Focus Spot", ParamForSpot( 0.15 ) },
+		     { "Distance", ParamForDistance( 3.0 ) },
+		     { "Angle Range", ParamForAngleRange( 11.0 * kDegree ) },
+		     { "Ridge Shine", 0.6f },
+		     { "Light Angle", ParamForLight( -15.0 * kDegree ) } };
+}
+
+/// The look set on the panel (or, with no host, straight on the plugin), then
+/// the fader up from 0 to 1 over 12 frames: every frame kept. `held` counts
+/// the look's controls the plugin ended up holding as asked.
+std::vector< Image > hostTake( Rig& rig, ArenaLikeHost* host, float squeeze, int& held, int& looked )
+{
+	const int W = rig.width, H = rig.height;
+	rig.UploadA( videoCard( W, H ) );
+	rig.UploadB( graphicCard( W, H ) );
+	const std::vector< LookSetting > look = hostLook( squeeze );
+	for( const LookSetting& s : look )
+	{
+		if( host != nullptr )
+			host->Panel( s.name, s.value );
+		else
+			rig.Set( s.name, s.value );
+	}
+	held   = 0;
+	looked = static_cast< int >( look.size() );
+	for( const LookSetting& s : look )
+		for( unsigned int id = 0; id < Lenticular::PT_ABOUT_FIRST; ++id )
+		{
+			const char* declared = rig.plugin.GetParamName( id );
+			if( declared != nullptr && std::strcmp( declared, s.name ) == 0 && rig.plugin.GetFloatParameter( id ) == s.value )
+				++held;
+		}
+	std::vector< Image > frames;
+	constexpr int kSteps = 12;
+	for( int k = 0; k <= kSteps; ++k )
+	{
+		const float x = static_cast< float >( k ) / kSteps;
+		if( host != nullptr )
+			host->Fader( x );
+		else
+			rig.Set( "Opacity", x );
+		if( !rig.Render() )
+			return {};
+		frames.push_back( rig.Pixels() );
+	}
+	return frames;
+}
+
+int runHost()
+{
+	std::printf( "a host that hides index 0 and drives Opacity by name, as Arena does: every control still reachable\n\n" );
+	{
+		Lenticular plugin;
+		const char* hidden = plugin.GetParamName( 0 );
+		Check( hidden != nullptr && std::strcmp( hidden, "Opacity" ) == 0,
+		       std::string( "the one control Arena hides is " ) + ( hidden ? hidden : "(none)" )
+		           + ", and only Opacity is driven by name, so nothing is lost" );
+	}
+	for( const auto& r : kRasters )
+	{
+		const int W = r[ 0 ], H = r[ 1 ];
+		const std::string label = fmt( "%.0fx%.0f: ", W, H );
+		Rig offRig, onRig, plainOff, plainOn;
+		if( !offRig.Init( W, H ) || !onRig.Init( W, H ) || !plainOff.Init( W, H ) || !plainOn.Init( W, H ) )
+			return 1;
+		ArenaLikeHost offHost { offRig }, onHost { onRig };
+		int heldOff = 0, heldOn = 0, looked = 0, h = 0, l = 0;
+		const std::vector< Image > off      = hostTake( offRig, &offHost, 0.0f, heldOff, looked );
+		const std::vector< Image > on       = hostTake( onRig, &onHost, 1.0f, heldOn, looked );
+		const std::vector< Image > refOff   = hostTake( plainOff, nullptr, 0.0f, h, l );
+		const std::vector< Image > refOn    = hostTake( plainOn, nullptr, 1.0f, h, l );
+		if( off.empty() || on.empty() || refOff.empty() || refOn.empty() )
+			return 1;
+		Check( offHost.refused == 0 && onHost.refused == 0,
+		       label + fmt( "the panel set every control it was asked to (%.0f writes refused at index 0)", offHost.refused + onHost.refused ) );
+		Check( heldOff == looked,
+		       label + fmt( "the plugin holds every control of the look as the panel set it, Squeeze off included (%.0f of %.0f)", heldOff, looked ) );
+		const int tilted = maxByteDifference( off.front(), off.back() );
+		Check( tilted > 0 && offRig.plugin.GetFloatParameter( Lenticular::PT_OPACITY ) == 1.0f,
+		       label + fmt( "Opacity driven by name tilts the card from A to B (first and last frames %.0f codes apart)", tilted ) );
+		const int seen = takeDifference( off, on );
+		Check( seen > 0, label + fmt( "Squeeze off on the panel changes the picture: the takes with it off and on differ (worst %.0f codes)", seen ) );
+		Check( takeDifference( off, refOff ) == 0 && takeDifference( on, refOn ) == 0,
+		       label + "the takes through the hiding host are the takes through one that hides nothing, bitwise" );
+		Negative( takeDifference( refOff, refOn ) > 0, label + "through a host that hides nothing, Squeeze off does change the picture" );
+	}
+	return failures == 0 ? 0 : 1;
+}
+
+//---------------------------------------------------------------------------
+// --glstate: the host's GL state, as it was.
+//---------------------------------------------------------------------------
+GLuint makeProgram()
+{
+	const char* vs = "#version 410 core\nvoid main() { gl_Position = vec4( 0.0 ); }\n";
+	const char* fs = "#version 410 core\nout vec4 c;\nvoid main() { c = vec4( 1.0 ); }\n";
+	const GLuint v = glCreateShader( GL_VERTEX_SHADER ), f = glCreateShader( GL_FRAGMENT_SHADER );
+	glShaderSource( v, 1, &vs, nullptr );
+	glShaderSource( f, 1, &fs, nullptr );
+	glCompileShader( v );
+	glCompileShader( f );
+	const GLuint program = glCreateProgram();
+	glAttachShader( program, v );
+	glAttachShader( program, f );
+	glLinkProgram( program );
+	glDeleteShader( v );
+	glDeleteShader( f );
+	GLint linked = 0;
+	glGetProgramiv( program, GL_LINK_STATUS, &linked );
+	return linked ? program : 0;
+}
+
+/// Everything a host might keep across a plugin call that this plugin's
+/// calls could disturb, the fleet's list and then some (wipe's and relay's).
+struct GLSnapshot
+{
+	GLint program = 0, activeTexture = 0, textures[ 4 ] = {}, vertexArray = 0, arrayBuffer = 0;
+	GLint drawFramebuffer = 0, readFramebuffer = 0, viewport[ 4 ] = {}, scissorBox[ 4 ] = {};
+	GLint packAlignment = 0, unpackAlignment = 0, cullMode = 0;
+	GLint blendSrcRGB = 0, blendDstRGB = 0, blendSrcAlpha = 0, blendDstAlpha = 0, blendEqRGB = 0, blendEqAlpha = 0;
+	GLfloat clearColour[ 4 ] = {};
+	GLboolean blend = 0, depthTest = 0, cullFace = 0, scissorTest = 0;
+
+	void Take()
+	{
+		glGetIntegerv( GL_CURRENT_PROGRAM, &program );
+		glGetIntegerv( GL_ACTIVE_TEXTURE, &activeTexture );
+		for( int u = 0; u < 4; ++u )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &textures[ u ] );
+		}
+		glActiveTexture( static_cast< GLenum >( activeTexture ) );
+		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &vertexArray );
+		glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &arrayBuffer );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer );
+		glGetIntegerv( GL_VIEWPORT, viewport );
+		glGetIntegerv( GL_SCISSOR_BOX, scissorBox );
+		glGetIntegerv( GL_PACK_ALIGNMENT, &packAlignment );
+		glGetIntegerv( GL_UNPACK_ALIGNMENT, &unpackAlignment );
+		glGetIntegerv( GL_CULL_FACE_MODE, &cullMode );
+		glGetIntegerv( GL_BLEND_SRC_RGB, &blendSrcRGB );
+		glGetIntegerv( GL_BLEND_DST_RGB, &blendDstRGB );
+		glGetIntegerv( GL_BLEND_SRC_ALPHA, &blendSrcAlpha );
+		glGetIntegerv( GL_BLEND_DST_ALPHA, &blendDstAlpha );
+		glGetIntegerv( GL_BLEND_EQUATION_RGB, &blendEqRGB );
+		glGetIntegerv( GL_BLEND_EQUATION_ALPHA, &blendEqAlpha );
+		glGetFloatv( GL_COLOR_CLEAR_VALUE, clearColour );
+		blend       = glIsEnabled( GL_BLEND );
+		depthTest   = glIsEnabled( GL_DEPTH_TEST );
+		cullFace    = glIsEnabled( GL_CULL_FACE );
+		scissorTest = glIsEnabled( GL_SCISSOR_TEST );
+	}
+
+	/// The names of everything that differs.
+	std::string Diff( const GLSnapshot& o ) const
+	{
+		std::string out;
+		auto add = [ &out ]( bool same, const char* name ) {
+			if( !same )
+				out += std::string( out.empty() ? "" : ", " ) + name;
+		};
+		add( program == o.program, "program" );
+		add( activeTexture == o.activeTexture, "active texture unit" );
+		add( textures[ 0 ] == o.textures[ 0 ], "unit 0's texture" );
+		add( textures[ 1 ] == o.textures[ 1 ], "unit 1's texture" );
+		add( textures[ 2 ] == o.textures[ 2 ], "unit 2's texture" );
+		add( textures[ 3 ] == o.textures[ 3 ], "unit 3's texture" );
+		add( vertexArray == o.vertexArray, "vertex array" );
+		add( arrayBuffer == o.arrayBuffer, "array buffer" );
+		add( drawFramebuffer == o.drawFramebuffer, "draw framebuffer" );
+		add( readFramebuffer == o.readFramebuffer, "read framebuffer" );
+		add( std::equal( viewport, viewport + 4, o.viewport ), "viewport" );
+		add( std::equal( scissorBox, scissorBox + 4, o.scissorBox ), "scissor box" );
+		add( packAlignment == o.packAlignment, "pack alignment" );
+		add( unpackAlignment == o.unpackAlignment, "unpack alignment" );
+		add( cullMode == o.cullMode, "cull face mode" );
+		add( blendSrcRGB == o.blendSrcRGB && blendDstRGB == o.blendDstRGB && blendSrcAlpha == o.blendSrcAlpha && blendDstAlpha == o.blendDstAlpha,
+		     "blend function" );
+		add( blendEqRGB == o.blendEqRGB && blendEqAlpha == o.blendEqAlpha, "blend equation" );
+		add( std::equal( clearColour, clearColour + 4, o.clearColour ), "clear colour" );
+		add( blend == o.blend, "blend enable" );
+		add( depthTest == o.depthTest, "depth test enable" );
+		add( cullFace == o.cullFace, "cull face enable" );
+		add( scissorTest == o.scissorTest, "scissor test enable" );
+		return out;
+	}
+};
+
+/// A host that is not in the FFGL default state: something bound everywhere
+/// the plugin binds, and the capabilities that would change a draw left on.
+struct DirtyHost
+{
+	GLuint program = 0, textures[ 4 ] = {}, vertexArray = 0, arrayBuffer = 0, readFbo = 0, readTexture = 0;
+
+	DirtyHost()
+	{
+		program = makeProgram();
+		for( GLuint& t : textures )
+			t = makeTexture( 4, 4, nullptr );
+		glGenVertexArrays( 1, &vertexArray );
+		glGenBuffers( 1, &arrayBuffer );
+		readTexture = makeTexture( 4, 4, nullptr );
+		glGenFramebuffers( 1, &readFbo );
+		glBindFramebuffer( GL_FRAMEBUFFER, readFbo );
+		glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, readTexture, 0 );
+		glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	}
+
+	~DirtyHost()
+	{
+		glDeleteFramebuffers( 1, &readFbo );
+		glDeleteTextures( 1, &readTexture );
+		glDeleteBuffers( 1, &arrayBuffer );
+		glDeleteVertexArrays( 1, &vertexArray );
+		glDeleteTextures( 4, textures );
+		glDeleteProgram( program );
+	}
+
+	/// Bindings everywhere, unit 3 left active; a capability only if asked.
+	void Apply( GLuint drawFbo, int W, int H, bool withBlend, bool withScissor, bool withCull ) const
+	{
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, drawFbo );
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, readFbo );
+		glViewport( 0, 0, W, H );
+		glUseProgram( program );
+		for( int u = 0; u < 4; ++u )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glBindTexture( GL_TEXTURE_2D, textures[ u ] );
+		}
+		glActiveTexture( GL_TEXTURE3 );
+		glBindVertexArray( vertexArray );
+		glBindBuffer( GL_ARRAY_BUFFER, arrayBuffer );
+		glClearColor( 0.1f, 0.2f, 0.3f, 0.4f );
+		glPixelStorei( GL_PACK_ALIGNMENT, 2 );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 8 );
+		glBlendFuncSeparate( GL_ONE, GL_ONE, GL_ZERO, GL_ONE );
+		glBlendEquationSeparate( GL_FUNC_ADD, GL_MAX );
+		glScissor( 0, 0, W / 2, H / 2 );
+		glCullFace( GL_FRONT_AND_BACK );
+		glEnable( GL_DEPTH_TEST );
+		if( withBlend )
+			glEnable( GL_BLEND );
+		if( withScissor )
+			glEnable( GL_SCISSOR_TEST );
+		if( withCull )
+			glEnable( GL_CULL_FACE );
+	}
+
+	/// Back to the FFGL default, so the harness can read the picture.
+	static void Clean()
+	{
+		glUseProgram( 0 );
+		for( int u = 3; u >= 0; --u )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glBindTexture( GL_TEXTURE_2D, 0 );
+		}
+		glBindVertexArray( 0 );
+		glBindBuffer( GL_ARRAY_BUFFER, 0 );
+		glDisable( GL_BLEND );
+		glDisable( GL_SCISSOR_TEST );
+		glDisable( GL_CULL_FACE );
+		glDisable( GL_DEPTH_TEST );
+		glCullFace( GL_BACK );
+		glBlendFunc( GL_ONE, GL_ZERO );
+		glBlendEquation( GL_FUNC_ADD );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+		glPixelStorei( GL_PACK_ALIGNMENT, 4 );
+		glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	}
+};
+
+/// FFGL promises a plugin a context in the default state, and every
+/// ffglex::Scoped* relies on it: each one clears to 0 on exit rather than
+/// restoring. A host that keeps its program, its textures or its vertex array
+/// bound across the call found them gone; one that left blending, a scissor
+/// or face culling on got a card added to, clipped or not drawn at all. Here
+/// the host is dirty everywhere: every binding the plugin makes is held by
+/// something else, and so is everything it never touches (unit 3, the read
+/// framebuffer, the viewport, the clear colour, both alignments, the blend
+/// equation), and every piece of it is read back after InitGL, after DeInitGL
+/// and after each draw. The draw is the card square on to a viewer one
+/// picture width away -- half of it on A and half on B, ghosting where they
+/// meet -- so both units are fetched from.
+int runGLState()
+{
+	std::printf( "the host's GL state is as it was after InitGL, DeInitGL and every draw, and a dirty host gets the same picture\n\n" );
+	const int W = 320, H = 180;
+	Rig rig;
+	if( !rig.Init( W, H ) )
+		return 1;
+	rig.UploadA( videoCard( W, H ) );
+	rig.UploadB( graphicCard( W, H ) );
+	rig.Set( "Opacity", 0.5f );
+	rig.Set( "Distance", ParamForDistance( 1.0 ) );
+	if( !rig.Render() )
+		return 1;
+	const Image reference = rig.Pixels();
+	DirtyHost dirty;
+	Check( dirty.program != 0, "the host's own program links" );
+
+	//InitGL and DeInitGL, on a second instance: FFGLShader::Compile leaves
+	//the program at 0, and FFGLScreenQuad::Initialise binds its own vertex
+	//array and buffer and clears both; DeInitGL deletes them.
+	{
+		Lenticular second;
+		FFGLViewportStruct viewport = {};
+		viewport.width              = W;
+		viewport.height             = H;
+		dirty.Apply( rig.outputFBO, W, H, true, true, true );
+		GLSnapshot before, after;
+		before.Take();
+		const bool ok = second.InitGL( &viewport ) == FF_SUCCESS;
+		after.Take();
+		std::string changed = before.Diff( after );
+		Check( ok && changed.empty(), "InitGL leaves every piece of the host's state as it was" + ( changed.empty() ? std::string() : " -- changed: " + changed ) );
+		dirty.Apply( rig.outputFBO, W, H, true, true, true );
+		before.Take();
+		second.DeInitGL();
+		after.Take();
+		changed = before.Diff( after );
+		Check( changed.empty(), "DeInitGL leaves every piece of the host's state as it was" + ( changed.empty() ? std::string() : " -- changed: " + changed ) );
+		DirtyHost::Clean();
+	}
+
+	struct Case
+	{
+		const char* what;
+		bool blend, scissor, cull;
+	};
+	const Case cases[] = { { "bindings only", false, false, false },
+		                   { "additive blending left on", true, false, false },
+		                   { "a scissor over a quarter of the picture", false, true, false },
+		                   { "every face culled", false, false, true },
+		                   { "all of it at once", true, true, true } };
+	for( const Case& c : cases )
+	{
+		//Something already in the host's framebuffer that is not the card,
+		//so a draw that blended onto it, or did not happen, shows.
+		glBindFramebuffer( GL_FRAMEBUFFER, rig.outputFBO );
+		glViewport( 0, 0, W, H );
+		glClearColor( 0.5f, 0.25f, 0.75f, 1.0f );
+		glClear( GL_COLOR_BUFFER_BIT );
+		const Image underneath = rig.Pixels();
+
+		dirty.Apply( rig.outputFBO, W, H, c.blend, c.scissor, c.cull );
+		GLSnapshot before, after;
+		before.Take();
+		const bool ok = rig.plugin.ProcessOpenGL( &rig.process ) == FF_SUCCESS;
+		after.Take();
+		DirtyHost::Clean();
+		const std::string changed = before.Diff( after );
+		Check( ok && changed.empty(), std::string( c.what ) + ": every piece of the host's state is as it was"
+		                                  + ( changed.empty() ? std::string() : " -- changed: " + changed ) );
+		const int off = maxByteDifference( rig.Pixels(), reference );
+		Check( off == 0, std::string( c.what ) + fmt( ": the same picture as on a clean context (worst %.0f codes off)", off ) );
+		if( c.blend && c.scissor && c.cull )
+			Negative( maxByteDifference( underneath, reference ) > 1, "the framebuffer held another picture before the draw" );
+	}
+	return failures == 0 ? 0 : 1;
+}
+
+//---------------------------------------------------------------------------
+// --construct: the first constructor takes microseconds and touches no disk.
+//---------------------------------------------------------------------------
+/// The child half: one process, so this constructor is the process's first.
+int runConstructProbe( const std::string& dir )
+{
+	setenv( "LENTICULAR_LOG_DIR", dir.c_str(), 1 );
+	struct stat st {};
+	double firstUs = 0.0, secondUs = 0.0;
+	bool folderAfter = false;
+	{
+		const auto t0 = std::chrono::steady_clock::now();
+		Lenticular first;
+		const auto t1 = std::chrono::steady_clock::now();
+		Lenticular second;
+		const auto t2 = std::chrono::steady_clock::now();
+		firstUs     = std::chrono::duration< double, std::micro >( t1 - t0 ).count();
+		secondUs    = std::chrono::duration< double, std::micro >( t2 - t1 ).count();
+		folderAfter = stat( dir.c_str(), &st ) == 0;
+	}
+	const char* line = "construct probe: the first line";
+	diag::info( line );
+	bool logged = false;
+	if( DIR* d = opendir( dir.c_str() ) )
+	{
+		while( dirent* entry = readdir( d ) )
+		{
+			if( entry->d_name[ 0 ] == '.' )
+				continue;
+			std::ifstream file( dir + "/" + entry->d_name );
+			const std::string text( ( std::istreambuf_iterator< char >( file ) ), std::istreambuf_iterator< char >() );
+			const size_t build = text.find( "plugin loaded" ), mine = text.find( line );
+			logged = logged || ( build != std::string::npos && mine != std::string::npos && build < mine );
+		}
+		closedir( d );
+	}
+	std::printf( "first_us %.1f\nsecond_us %.1f\nfolder_after_construct %d\nlogged %d\n", firstUs, secondUs, folderAfter ? 1 : 0, logged ? 1 : 0 );
+	return 0;
+}
+
+int removeEntry( const char* path, const struct stat*, int, struct FTW* )
+{
+	return remove( path );
+}
+
+/// Arena 7.29 deinitialises one plugin on another thread while it
+/// instantiates the next, and the SDK's prototype is deleted mid-instantiateGL
+/// behind a slow constructor. So the process's FIRST constructor -- the one
+/// that used to make the log folder and append the build line -- must take
+/// microseconds and touch no disk; the folder waits for the first line logged.
+/// Run in a child process, so that constructor really is the first, against a
+/// plain folder and one whose name a shell would have to quote.
+int runConstruct()
+{
+	std::printf( "the first constructor takes microseconds and touches no disk; the log folder waits for the first line\n\n" );
+	constexpr double kBudgetUs = 1000.0;//a third of the fastest `mkdir -p` the fleet's slow ones took
+	char self[ PATH_MAX ];
+	uint32_t length = sizeof( self );
+	if( _NSGetExecutablePath( self, &length ) != 0 )
+		return 1;
+	const char* tmp  = std::getenv( "TMPDIR" );
+	std::string base = std::string( tmp && *tmp ? tmp : "/tmp" ) + "/lntest-construct-XXXXXX";
+	if( mkdtemp( &base[ 0 ] ) == nullptr )
+		return 1;
+	for( const char* name : { "logs", "it's a \"log\" folder" } )
+	{
+		const std::string dir = base + "/" + name + "/lenticular";
+		int out[ 2 ];
+		if( pipe( out ) != 0 )
+			return 1;
+		posix_spawn_file_actions_t actions;
+		posix_spawn_file_actions_init( &actions );
+		posix_spawn_file_actions_adddup2( &actions, out[ 1 ], STDOUT_FILENO );
+		posix_spawn_file_actions_addclose( &actions, out[ 0 ] );
+		std::string arg = "--construct-probe";
+		char* argv[]    = { self, &arg[ 0 ], const_cast< char* >( dir.c_str() ), nullptr };
+		pid_t pid       = 0;
+		const int spawned = posix_spawn( &pid, self, &actions, nullptr, argv, *_NSGetEnviron() );
+		posix_spawn_file_actions_destroy( &actions );
+		close( out[ 1 ] );
+		std::string text;
+		char buffer[ 256 ];
+		ssize_t got = 0;
+		while( spawned == 0 && ( got = read( out[ 0 ], buffer, sizeof( buffer ) ) ) > 0 )
+			text.append( buffer, static_cast< size_t >( got ) );
+		close( out[ 0 ] );
+		int status = 0;
+		if( spawned == 0 )
+			waitpid( pid, &status, 0 );
+		double firstUs = -1.0, secondUs = -1.0;
+		int folder = -1, logged = -1;
+		std::sscanf( text.c_str(), "first_us %lf\nsecond_us %lf\nfolder_after_construct %d\nlogged %d", &firstUs, &secondUs, &folder, &logged );
+		const bool ran = spawned == 0 && WIFEXITED( status ) && WEXITSTATUS( status ) == 0 && logged >= 0;
+		Check( ran && firstUs >= 0.0 && firstUs < kBudgetUs,
+		       std::string( "'" ) + name + fmt( "': the process's first constructor took %.0f us, the next %.0f us (budget %.0f us)", firstUs, secondUs, kBudgetUs ) );
+		Check( ran && folder == 0, std::string( "'" ) + name + "': the log folder is " + ( folder == 1 ? "MADE" : "not made" ) + " after two constructors" );
+		Check( ran && logged == 1, std::string( "'" ) + name + "': the first line made it, after the build line (" + ( logged == 1 ? "yes" : "NO" ) + ")" );
+	}
+	nftw( base.c_str(), removeEntry, 16, FTW_DEPTH | FTW_PHYS );
+	return failures == 0 ? 0 : 1;
+}
+
+//---------------------------------------------------------------------------
+// --alpha: both inputs premultiplied, keyed over keyed.
+//---------------------------------------------------------------------------
+/// A mixer's two inputs and its output are PREMULTIPLIED. The card mixes A
+/// and B by the B fraction the lens sees -- a linear mix, which is right for
+/// premultiplied colour and wrong for straight -- and lays the ridge's
+/// highlight OVER the result as white of coverage h: the plastic sheet in
+/// front of the print catches the light whatever is printed under it, so a
+/// transparent part of the picture gets that white and no other colour. That
+/// is the documented look (Shaders.cpp, AGENTS.md, the guide), and this
+/// checks it is the whole story. Both inputs are keyed in four horizontal
+/// bands, each its own alpha in each input -- both transparent; A
+/// transparent, B half (128); A half, B opaque; both opaque -- in a colour
+/// whose straight value is different in A and B, so a mix is visible. Read
+/// through a float framebuffer, at Opacity 0.5 (the flip: every lens on a
+/// strip edge, both pictures mixed) and 0.25 and 1, Ridge Shine 0 and 1.
+/// Rows next to a band's edge are skipped: a lens samples between rows there.
+int alphaCheck( int W, int H, float opacity, float shine, const char* fragment = nullptr )
+{
+	Rig rig;
+	if( !rig.Init( W, H, true, kFaultNone, fragment ) )
+		return 1;
+	rig.Set( "Opacity", opacity );
+	rig.Set( "Ridge Shine", shine );
+	rig.Set( "Focus Spot", ParamForSpot( 0.3 ) );//a wide ghost
+	rig.Set( "Distance", ParamForDistance( 2.0 ) );
+	constexpr int kBands         = 4;
+	const unsigned char aA[]     = { 0, 0, 128, 255 };
+	const unsigned char aB[]     = { 0, 128, 255, 255 };
+	const int band               = H / kBands;
+	auto bandOf                  = [ & ]( int y ) { return std::min( kBands - 1, y / band ); };//bottom-up rows
+	auto keyed = [ & ]( const unsigned char* alpha, Rgb straight ) {
+		Image image( static_cast< size_t >( W ) * H * 4 );
+		for( int y = 0; y < H; ++y )
+			for( int x = 0; x < W; ++x )
+			{
+				const unsigned char a = alpha[ bandOf( y ) ];
+				const auto pm         = [ a ]( unsigned char c ) { return static_cast< unsigned char >( std::lround( c * a / 255.0 ) ); };
+				put( image, W, x, y, { pm( straight.r ), pm( straight.g ), pm( straight.b ) }, a );
+			}
+		return image;
+	};
+	rig.UploadA( keyed( aA, { 230, 40, 20 } ) );
+	rig.UploadB( keyed( aB, { 20, 90, 250 } ) );
+	if( !rig.Render() )
+		return 1;
+	const ImageF out = rig.PixelsF();
+	auto at          = [ & ]( int x, int y, int c ) { return static_cast< double >( out[ ( static_cast< size_t >( y ) * W + x ) * 4 + c ] ); };
+
+	double worstOver = 0.0, worstClear = 0.0, worstWhite = 0.0, worstAlpha = 0.0, worstOpaque = 0.0, halfBand = 0.0;
+	for( int y = 0; y < H; ++y )
+	{
+		if( y % band == 0 || y % band == band - 1 )
+			continue;
+		const int b = bandOf( y );
+		for( int x = 0; x < W; ++x )
+		{
+			const double a = at( x, y, 3 );
+			for( int c = 0; c < 3; ++c )
+				worstOver = std::max( worstOver, at( x, y, c ) - a );
+			//Both inputs transparent: nothing but the highlight's white.
+			if( b == 0 )
+			{
+				for( int c = 0; c < 3; ++c )
+					worstWhite = std::max( worstWhite, std::fabs( at( x, y, c ) - a ) );
+				if( shine <= 0.0f )
+					for( int c = 0; c < 4; ++c )
+						worstClear = std::max( worstClear, std::fabs( at( x, y, c ) ) );
+			}
+			//Between the two inputs' alphas, as a mix by the B fraction must
+			//be (the highlight only ever adds coverage, so with it on only
+			//the floor is a claim).
+			const double inLo = std::min( aA[ b ], aB[ b ] ) / 255.0, inHi = std::max( aA[ b ], aB[ b ] ) / 255.0;
+			worstAlpha = std::max( worstAlpha, inLo - a );
+			if( shine <= 0.0f )
+				worstAlpha = std::max( worstAlpha, a - inHi );
+			if( b == 3 )
+				worstOpaque = std::max( worstOpaque, std::fabs( a - 1.0 ) );
+			if( b == 1 )
+				halfBand = std::max( halfBand, a );
+		}
+	}
+	//The output is float, so what is left is float32 arithmetic on numbers
+	//of order 1 through a mix and an OVER -- a few 2^-24 -- and the filter's
+	//weights between two equal texels. 1e-5 is far above both and far below
+	//any colour a wrong composite would put there (a code is 3.9e-3).
+	constexpr double kTol   = 1e-5;
+	const std::string label = fmt( "%.0fx%.0f, Opacity %.2f, Ridge Shine %.0f: ", W, H, opacity, shine );
+	Check( worstOver <= kTol, label + fmt( "no channel exceeds alpha: valid premultiplied everywhere (worst %.2e over)", worstOver ) );
+	if( shine <= 0.0f )
+		Check( worstClear <= kTol, label + fmt( "both inputs transparent is (0, 0, 0, 0) exactly: no colour (worst %.2e)", worstClear ) );
+	else
+		Check( worstWhite <= kTol, label + fmt( "both inputs transparent is the highlight alone, white of its coverage (worst %.2e from grey = alpha)", worstWhite ) );
+	Check( worstAlpha <= kTol, label + fmt( "every alpha is between the two inputs' (above it only by the highlight) (worst %.2e outside)", worstAlpha ) );
+	Check( worstOpaque <= kTol, label + fmt( "both inputs opaque stays opaque (worst %.2e)", worstOpaque ) );
+	//The negative control: the reading sees the picture. Where A is
+	//transparent and B half, a card turned onto B carries B's coverage, so a
+	//band read as clear is clear because the plugin made it so.
+	if( opacity >= 0.5f && shine <= 0.0f )
+		Negative( halfBand > 0.25, label + fmt( "the band where only B is there carries B's coverage (alpha up to %.3f), so the reading sees the picture", halfBand ) );
+	return 0;
+}
+
+int runAlpha()
+{
+	std::printf( "both inputs premultiplied, keyed over keyed: a mix by the B fraction, the ridge as white of its coverage, nothing else\n\n" );
+	for( const auto& r : kRasters )
+		for( const float opacity : { 0.25f, 0.5f, 1.0f } )
+			for( const float shine : { 0.0f, 1.0f } )
+				if( alphaCheck( r[ 0 ], r[ 1 ], opacity, shine ) != 0 )
+					return 1;
+
+	//The negative control: the shipped shader with the ridge laid over the
+	//STRAIGHT way -- colour lit, alpha left alone -- which is the ridge
+	//adding colour into transparent pixels. The check must reject it.
+	const std::string shipped = kLenticularShader;
+	const std::string over    = "colour        = vec4( h ) + ( 1.0 - h ) * colour;";
+	const size_t at           = shipped.find( over );
+	Check( at != std::string::npos, "the ridge's OVER is in the shipped shader, to be mutated" );
+	if( at != std::string::npos )
+	{
+		std::string straight = shipped;
+		straight.replace( at, over.size(), "colour.rgb    = vec3( h ) + ( 1.0 - h ) * colour.rgb;" );
+		const int caught = failuresOf( [ & ] { alphaCheck( 320, 180, 0.5f, 1.0f, straight.c_str() ); } );
+		Negative( caught > 0, fmt( "the ridge laid over with its alpha left alone (colour in transparency) fails %.0f assertion(s)", caught ) );
+	}
+	return failures == 0 ? 0 : 1;
+}
+
+//---------------------------------------------------------------------------
 // --bench
 //---------------------------------------------------------------------------
 double benchAt( int width, int height, int frames, bool moire )
@@ -2676,7 +3391,7 @@ void usage()
 		"  --size WxH        picture size (default 1280x720)\n"
 		"  --set \"Name=V\"    set a parameter by its display name, in host units. Repeatable.\n"
 		"  --list            print every parameter, its kind, default and range, then exit\n"
-		"  --names           no name over 16 characters or duplicated; index 0 is Squeeze\n"
+		"  --names           no name over 16 characters or duplicated; index 0 is Opacity; the order by id\n"
 		"  --mixer           two inputs, two MaxUVs, and the missing-input guards\n"
 		"  --ends            tilted all the way, A or B sampled at the lens pitch, bitwise\n"
 		"  --flip            the whole card flips at the angles the lens geometry predicts\n"
@@ -2686,6 +3401,13 @@ void usage()
 		"  --mutation        one character of the shipped GLSL fails --flip\n"
 		"  --cpu             the OpenFX build's CPU twin of the shader matches the GPU, per pixel\n"
 		"  --fade            the OpenFX build's ends: exactly the clips at 0 and 1, a smooth ramp between\n"
+		"  --host            a host that hides index 0 and drives Opacity by name, as Arena does:\n"
+		"                    every other control reachable, Squeeze included\n"
+		"  --glstate         the host's GL state is as it was after InitGL, DeInitGL and every draw;\n"
+		"                    a dirty host gets the same picture\n"
+		"  --construct       the process's first constructor takes microseconds and touches no disk\n"
+		"  --alpha           premultiplied inputs, keyed over keyed: a mix by the B fraction and the\n"
+		"                    ridge as white of its coverage, valid premultiplied everywhere\n"
 		"  --bench           time ProcessOpenGL at 720p through 4K\n"
 		"  --pipe            raw RGBA Dest (A) frames on stdin, raw RGBA frames on stdout\n"
 		"  --pipe-src PATH   raw RGBA Src (B) frames for --pipe (a file or FIFO); default: --input-b, held\n"
@@ -2770,8 +3492,14 @@ int main( int argc, char** argv )
 				return 2;
 			}
 		}
+		else if( argument == "--construct-probe" && hasNext )
+		{
+			//--construct's child: nothing may run before its constructor.
+			return runConstructProbe( argv[ ++i ] );
+		}
 		else if( argument == "--names" || argument == "--mixer" || argument == "--ends" || argument == "--flip" || argument == "--moire"
-		         || argument == "--distance" || argument == "--opacity" || argument == "--mutation" || argument == "--cpu" || argument == "--fade" )
+		         || argument == "--distance" || argument == "--opacity" || argument == "--mutation" || argument == "--cpu" || argument == "--fade"
+		         || argument == "--host" || argument == "--glstate" || argument == "--construct" || argument == "--alpha" )
 			check = argument;
 		else
 		{
@@ -2787,6 +3515,8 @@ int main( int argc, char** argv )
 		return runNames();
 	if( check == "--fade" )
 		return runFade();
+	if( check == "--construct" )
+		return runConstruct();
 
 	if( !cardPath.empty() )
 	{
@@ -2823,6 +3553,12 @@ int main( int argc, char** argv )
 		result = runMutation();
 	else if( check == "--cpu" )
 		result = runCpu();
+	else if( check == "--host" )
+		result = runHost();
+	else if( check == "--glstate" )
+		result = runGLState();
+	else if( check == "--alpha" )
+		result = runAlpha();
 	else if( wantBench )
 		result = runBench( frames > 0 ? frames : 60 );
 	else if( wantPipe )

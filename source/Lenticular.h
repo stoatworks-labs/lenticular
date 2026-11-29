@@ -88,15 +88,30 @@ public:
 
 	/// In the order the host shows them.
 	///
-	/// **Index 0 is sacrificial.** Resolume Arena 7.27.1 does not expose a
-	/// mixer's FIRST parameter at all -- measured on genlock (Key Source),
-	/// wipe (Aspect Comp) and relay (Standard): it is absent from Arena's
-	/// mixer panel and REST JSON, so it is stuck at its default. Whatever
-	/// sits here must therefore be a control whose default is right if
-	/// nobody can ever reach it: Squeeze, on, which is what a real interleave
-	/// does. Arena, not the harness, must confirm which parameter it hides.
+	/// **Index 0 is the tilt, `Opacity`, because Arena hides it.** Resolume
+	/// Arena does not show a mixer's FIRST parameter on its panel or over
+	/// REST -- measured on genlock (Key Source), wipe (Aspect Comp), relay
+	/// (Standard) and this plugin (Squeeze, in Arena 7.27.1) -- so whatever
+	/// sits there cannot be set in Arena. It does not drive index 0 either:
+	/// it drives the control NAMED Opacity, from the layer fader and from
+	/// transitions, wherever that control sits, overriding writes to the
+	/// mixer's own (wipe in Arena 7.29: Opacity at index 4 and at index 0 both
+	/// ramped through a transition; a real control at index 0 stayed at its
+	/// default). So Opacity is the one control Arena can hide at no cost. Up
+	/// to 0.2.0 Squeeze sat here, as "a control whose default is right for
+	/// ever", and Squeeze off could not be reached in Arena at all. The View
+	/// group now leads, Print and Lens follow it; Arena keys saved values by
+	/// name, so a saved composition keeps its look. `lntest --names` pins the
+	/// order by literal id; `--host` plays a host that hides index 0 and
+	/// drives Opacity by name. Only Arena can say what it actually hides.
 	enum ParamID : FFUInt32
 	{
+		//View. FIRST: Arena hides index 0, and drives Opacity by name anyway.
+		PT_OPACITY,///< the tilt: Arena binds it, by name, to the LAYER's opacity fader and to transitions
+		PT_ANGLE_RANGE,
+		PT_RIDGE_SHINE,
+		PT_LIGHT_ANGLE,
+
 		//Print
 		PT_SQUEEZE,
 		PT_INTERLEAVE_PITCH,
@@ -107,12 +122,6 @@ public:
 		PT_FOCAL_LENGTH,
 		PT_FOCUS_SPOT,
 		PT_DISTANCE,
-
-		//View
-		PT_OPACITY,///< the tilt: Arena binds it to the LAYER's opacity fader
-		PT_ANGLE_RANGE,
-		PT_RIDGE_SHINE,
-		PT_LIGHT_ANGLE,
 
 		//About. Last in the enum so nothing before it ever moves.
 		PT_ABOUT_FIRST,

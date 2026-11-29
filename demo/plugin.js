@@ -33,8 +33,10 @@
  * Opacity is a slider on this page, in the View group where the plugin
  * declares it. In Resolume a mixer parameter named Opacity is bound to the
  * LAYER's opacity fader (measured on Lenticular itself in Arena 7.27.1 on
- * Windows, 2026-09-25, as on genlock, wipe and relay). Squeeze (index 0) is
- * shown here; Arena hides a mixer's first parameter (it hid Squeeze). "Rock the card" in the
+ * Windows, 2026-09-25, as on genlock, wipe and relay). It is also index 0,
+ * which Arena hides from a mixer's panel: the one control that loses nothing
+ * by being hidden, since Arena drives it by name; up to 0.2.0 Squeeze sat
+ * there and Squeeze off was unreachable in Arena. "Rock the card" in the
  * transport is the page's, not the plugin's: it moves the Opacity slider the
  * way a hand on the layer fader would. The page says all of this in its
  * disclosure.
@@ -336,9 +338,23 @@ const zoneDeg = (focal) => deg(Math.atan(1.0 / (2.0 * focal)));
 // plugin's are.
 //===========================================================================
 const PARAMS = [
-  // Index 0, which Resolume Arena does not show for a mixer: on, for ever.
+  // Index 0, which Resolume Arena does not show for a mixer: the tilt,
+  // which Arena drives by name from the layer fader and transitions.
+  { id: 'opacity', name: 'Opacity', type: 'standard', default: 1.0, group: 'View',
+    display: (v) => `tilt ${deg(TiltFromParams(f32(v), f32(PAGE.params?.get('angleRange') ?? f32(kAngleRangeDefaultDeg / kAngleRangeMaxDeg)))).toFixed(2)}°`,
+    hint: 'The tilt of the card: 0 is −Angle Range (A), 1 is +Angle Range (B), 0.5 exactly square on. In Resolume this is the LAYER’s opacity fader, or a transition’s progress (measured on Lenticular in Arena 7.27.1), and the mixer’s own control is overridden; here it is a slider, and “Rock the card” moves it for you.' },
+  { id: 'angleRange', name: 'Angle Range', type: 'standard', default: f32(kAngleRangeDefaultDeg / kAngleRangeMaxDeg), group: 'View',
+    display: (v) => `±${deg(AngleRangeFromParam(f32(v))).toFixed(2)}°`,
+    hint: 'The tilt Opacity 0 and 1 stand for, 0 to 45°. Past the viewing zone the next lens’s strips come round and the card flips back.' },
+  { id: 'ridgeShine', name: 'Ridge Shine', type: 'standard', default: f32(0.3), group: 'View',
+    display: (v) => clamp01(f32(v)).toFixed(3),
+    hint: 'The plastic: a highlight on each lens where its surface bisects the light and the eye, shading towards each lens’s edge, and a slight lens distortion. 0 is an ideal lens.' },
+  { id: 'lightAngle', name: 'Light Angle', type: 'standard', default: f32(0.5 + 0.5 * kLightDefaultDeg / kLightMaxDeg), group: 'View',
+    display: (v) => `${deg(LightFromParam(f32(v))).toFixed(1)}°`,
+    hint: 'Where the light is, −60 to +60° from the card’s normal. Moves the ridge highlight across the lenses.' },
+
   { id: 'squeeze', name: 'Squeeze', type: 'boolean', default: 1, group: 'Print',
-    hint: 'On: each strip holds its picture squeezed into half a period, as a real interleave does. Off: each strip is a window on the picture at its own position. Index 0: Resolume Arena does not show a mixer’s first parameter (it hid Squeeze in Arena 7.27.1, as it did on genlock, wipe and relay), so in Arena this stays on. A browser does not hide it.' },
+    hint: 'On: each strip holds its picture squeezed into half a period, as a real interleave does. Off: each strip is a window on the picture at its own position.' },
   { id: 'interleavePitch', name: 'Interleave Pitch', type: 'standard', default: ParamForPitch(kPitchDefault), group: 'Print',
     display: (v) => `${PitchFromParam(f32(v)).toFixed(2)} / width`,
     hint: 'How many A-then-B strip pairs are printed across the picture width, 4 to 480, geometric. Shares Lens Pitch’s mapping, so the same slider position is the same pitch exactly — no moiré.' },
@@ -358,19 +374,6 @@ const PARAMS = [
   { id: 'distance', name: 'Distance', type: 'standard', default: ParamForDistance(5.0), group: 'Lens',
     display: (v) => { const inv = InvDistanceFromParam(f32(v)); return inv > 0 ? `${(1 / inv).toFixed(2)} widths` : '∞'; },
     hint: 'The viewer’s distance from the card, linear in 1 / D from half a picture width (0) to infinity (1). A near viewer sees each column at its own angle, so the flip sweeps across the card at x = D sin T.' },
-
-  { id: 'opacity', name: 'Opacity', type: 'standard', default: 1.0, group: 'View',
-    display: (v) => `tilt ${deg(TiltFromParams(f32(v), f32(PAGE.params?.get('angleRange') ?? f32(kAngleRangeDefaultDeg / kAngleRangeMaxDeg)))).toFixed(2)}°`,
-    hint: 'The tilt of the card: 0 is −Angle Range (A), 1 is +Angle Range (B), 0.5 exactly square on. In Resolume this is the LAYER’s opacity fader (measured on Lenticular in Arena 7.27.1); here it is a slider, and “Rock the card” moves it for you.' },
-  { id: 'angleRange', name: 'Angle Range', type: 'standard', default: f32(kAngleRangeDefaultDeg / kAngleRangeMaxDeg), group: 'View',
-    display: (v) => `±${deg(AngleRangeFromParam(f32(v))).toFixed(2)}°`,
-    hint: 'The tilt Opacity 0 and 1 stand for, 0 to 45°. Past the viewing zone the next lens’s strips come round and the card flips back.' },
-  { id: 'ridgeShine', name: 'Ridge Shine', type: 'standard', default: f32(0.3), group: 'View',
-    display: (v) => clamp01(f32(v)).toFixed(3),
-    hint: 'The plastic: a highlight on each lens where its surface bisects the light and the eye, shading towards each lens’s edge, and a slight lens distortion. 0 is an ideal lens.' },
-  { id: 'lightAngle', name: 'Light Angle', type: 'standard', default: f32(0.5 + 0.5 * kLightDefaultDeg / kLightMaxDeg), group: 'View',
-    display: (v) => `${deg(LightFromParam(f32(v))).toFixed(1)}°`,
-    hint: 'Where the light is, −60 to +60° from the card’s normal. Moves the ridge highlight across the lenses.' },
 ];
 
 // Filled once mounted, for the Opacity display that reads Angle Range.
@@ -574,7 +577,7 @@ const mounted = mountDemo({
   differences: [
     'Two inputs, both generated here. The kit this page is built on hands a demo one input; Lenticular is a mixer, so B is rendered by a second copy of the kit’s own clip generator at the same raster and on the same clock (wipe’s and relay’s arrangement). They are synthetic test clips, not Resolume’s demo footage. “Use my own…” replaces A only.',
     'Opacity is a slider. In Resolume Arena a mixer parameter named Opacity is bound to the layer’s opacity fader, and a layer transition ramps it — measured on Lenticular itself in Arena 7.27.1 on Windows (software rendering), from the plugin’s own log. No frame of its picture inside Resolume has been captured.',
-    'Squeeze is parameter 0. Arena hides a mixer’s first parameter (three mixers for three), which is why Squeeze is first and defaults to on — in Arena it will stay on. Here it is shown and can be turned off, because a browser does not hide it.',
+    'Opacity is parameter 0. Arena hides a mixer’s first parameter (four mixers for four; on Lenticular up to 0.2.0 it hid Squeeze, which could then never be turned off in Arena), so Opacity, the one control Arena drives by name anyway, is first, and every other control can be reached there. Here Opacity is shown, because a browser does not hide it.',
     '“Rock the card” is the page’s, not a plugin control. It moves the Opacity slider from 1 to 0 and back every six seconds of the page’s clock, as a hand on the layer fader would; touching Opacity or unticking it stops it. The plugin has no clock at all: in Resolume the card moves only when the fader does.',
     'The CPU half is a port. Controls.cpp (every conversion from the host’s 0..1), Lens.h’s constants and the arithmetic in ProcessOpenGL that turns the parameters into the card’s uniforms are translated to JavaScript by hand in demo/plugin.js. It was compared with the plugin’s own harness (lntest --pipe) on identical inputs at a handful of settings; outside those, only a reader checks it. The shaders themselves are checked: demo/tools/check_shaders.py fails the repository’s verify script if a character drifts from source/Shaders.cpp.',
     'Both MaxUVs are 1. Resolume hands a mixer two textures that are padded and usually of different sizes, and the shader applies each input’s own MaxUV — the arrangement the plugin’s --mixer check exists for. The page’s textures are unpadded, so that half of the shader runs with nothing to correct. A file of your own does arrive at its own size, so A’s half-texel clamp differs from B’s then.',

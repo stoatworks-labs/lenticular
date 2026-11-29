@@ -26,14 +26,17 @@
 namespace lenticular::diag
 {
 
-/// Open the log file and record the plugin build, once per process.
+/// Switch logging on, once per process. Touches no disk: the folder, the
+/// file and the build line wait for the first line logged, because the
+/// constructor calls this and must take microseconds (see Diag.cpp).
 void init();
 
 void info( const std::string& message );
 void warn( const std::string& message );
 void error( const std::string& message );
 
-/// Full path of the log file, for the README to point at.
+/// Full path of the log file, for the README to point at. Empty until the
+/// first line is logged.
 std::string logPath();
 
 /// The file this code is running out of: the bundle or DLL the host actually

@@ -3,6 +3,7 @@
 #include "Card.h"
 #include "Controls.h"
 #include "Diag.h"
+#include "GLState.h"
 #include "Shaders.h"
 
 #include <algorithm>
@@ -72,7 +73,15 @@ Lenticular::Lenticular()
 	//---------------------------------------------------------------------
 	const card::HostValues defaults;
 
-	//Index 0, which Arena hides: on, as a real interleave is, for ever.
+	//Tilted to B: a mixer dropped on a layer at full opacity shows this
+	//layer. In Resolume the layer's opacity fader overrides it from the
+	//first frame.
+	params[ PT_OPACITY ]     = defaults.opacity;
+	params[ PT_ANGLE_RANGE ] = defaults.angleRange;
+	params[ PT_RIDGE_SHINE ] = defaults.ridgeShine;
+	params[ PT_LIGHT_ANGLE ] = defaults.lightAngle;
+
+	//On, as a real interleave is.
 	params[ PT_SQUEEZE ]          = defaults.squeeze;
 	params[ PT_INTERLEAVE_PITCH ] = defaults.interleavePitch;
 	params[ PT_BLEED ]            = defaults.bleed;
@@ -84,21 +93,26 @@ Lenticular::Lenticular()
 	params[ PT_FOCUS_SPOT ]   = defaults.focusSpot;
 	params[ PT_DISTANCE ]     = defaults.distance;
 
-	//Tilted to B: a mixer dropped on a layer at full opacity shows this
-	//layer. In Resolume the layer's opacity fader overrides it from the
-	//first frame.
-	params[ PT_OPACITY ]     = defaults.opacity;
-	params[ PT_ANGLE_RANGE ] = defaults.angleRange;
-	params[ PT_RIDGE_SHINE ] = defaults.ridgeShine;
-	params[ PT_LIGHT_ANGLE ] = defaults.lightAngle;
-
 	//---------------------------------------------------------------------
 	// Declaration. Every ranged parameter is a plain 0..1 float, with the
 	// conversions in Controls.cpp.
 	//---------------------------------------------------------------------
-	//FIRST, deliberately: Resolume Arena does not expose a mixer's parameter
-	//0 (measured on genlock, wipe and relay), so it holds a control whose
-	//default is right if it can never be changed. See Lenticular.h.
+	//FIRST, deliberately, and named Opacity; both are load-bearing. Arena
+	//hides a mixer's parameter 0 from its panel and REST, so the control
+	//there cannot be set in Arena, and it drives the control named Opacity
+	//by NAME, from the layer fader and from transitions (measured on genlock,
+	//wipe, relay and this plugin in Arena 7.27.1 and on wipe in 7.29 --
+	//writes to the mixer's own Opacity are overridden and never reach the
+	//plugin). So Opacity is the one control that loses nothing by being
+	//hidden. The layer's fader, or the transition, tilts the card: 0 is
+	//-Angle Range, A; 1 is +Angle Range, B. See Lenticular.h.
+	SetParamInfof( PT_OPACITY, "Opacity", FF_TYPE_STANDARD );
+	SetParamInfof( PT_ANGLE_RANGE, "Angle Range", FF_TYPE_STANDARD );
+	SetParamInfof( PT_RIDGE_SHINE, "Ridge Shine", FF_TYPE_STANDARD );
+	SetParamInfof( PT_LIGHT_ANGLE, "Light Angle", FF_TYPE_STANDARD );
+
+	//Index 0 up to 0.2.0, where Arena hid it and Squeeze off could not be
+	//reached; reachable since the View group moved in front of it.
 	SetParamInfo( PT_SQUEEZE, "Squeeze", FF_TYPE_BOOLEAN, true );
 	SetParamInfof( PT_INTERLEAVE_PITCH, "Interleave Pitch", FF_TYPE_STANDARD );
 	SetParamInfof( PT_BLEED, "Bleed", FF_TYPE_STANDARD );
@@ -108,24 +122,13 @@ Lenticular::Lenticular()
 	SetParamInfof( PT_FOCUS_SPOT, "Focus Spot", FF_TYPE_STANDARD );
 	SetParamInfof( PT_DISTANCE, "Distance", FF_TYPE_STANDARD );
 
-	//Named Opacity, and the name is load-bearing: Resolume binds a mixer
-	//parameter called Opacity to the LAYER's opacity fader, and a layer
-	//transition ramps it (measured on genlock, wipe and relay in Arena
-	//7.27.1 -- writes to the mixer's own Opacity are overridden and never
-	//reach the plugin). So the layer's fader tilts the card: 0 is -Angle
-	//Range, A; 1 is +Angle Range, B.
-	SetParamInfof( PT_OPACITY, "Opacity", FF_TYPE_STANDARD );
-	SetParamInfof( PT_ANGLE_RANGE, "Angle Range", FF_TYPE_STANDARD );
-	SetParamInfof( PT_RIDGE_SHINE, "Ridge Shine", FF_TYPE_STANDARD );
-	SetParamInfof( PT_LIGHT_ANGLE, "Light Angle", FF_TYPE_STANDARD );
-
 	// Groups, the way Resolume shows them: each group one contiguous run.
+	for( FFUInt32 i = PT_OPACITY; i <= PT_LIGHT_ANGLE; ++i )
+		SetParamGroup( i, "View" );
 	for( FFUInt32 i = PT_SQUEEZE; i <= PT_BLEED; ++i )
 		SetParamGroup( i, "Print" );
 	for( FFUInt32 i = PT_LENS_PITCH; i <= PT_DISTANCE; ++i )
 		SetParamGroup( i, "Lens" );
-	for( FFUInt32 i = PT_OPACITY; i <= PT_LIGHT_ANGLE; ++i )
-		SetParamGroup( i, "View" );
 
 	// The About block. Declared inline rather than through a helper, because
 	// SetParamInfo is protected on CFFGLPlugin.
@@ -140,6 +143,7 @@ Lenticular::Lenticular()
 
 	FFGLLog::LogToHost( "Created Lenticular mixer" );
 
+	//No disk: the log folder and file wait for the first line (Diag.cpp).
 	diag::init();
 	instance = ++gInstances;
 }
@@ -147,6 +151,10 @@ Lenticular::Lenticular()
 //---------------------------------------------------------------------------
 FFResult Lenticular::InitGL( const FFGLViewportStruct* vp )
 {
+	//FFGLShader::Compile leaves the program at 0 and FFGLScreenQuad's
+	//Initialise its vertex array and buffer: the host's, put back (GLState.h).
+	const HostGLState hostState;
+
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR ) + " renderer=" + glStringOrUnknown( GL_RENDERER )
 	            + " version=" + glStringOrUnknown( GL_VERSION ) );
 
@@ -267,7 +275,11 @@ FFResult Lenticular::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	// Bind both inputs. The declaration ORDER matters: every
 	// ffglex::Scoped* clears its binding on exit rather than restoring it,
 	// so they must unwind as activate(1), bind(1) then activate(0), bind(0).
+	// The host's own bindings, and its blend, depth, cull and scissor, are
+	// then put back by hostState, declared first so it is destroyed last:
+	// the card writes every pixel, so none of those may touch the draw.
 	//-----------------------------------------------------------------
+	const HostGLState hostState;
 	ScopedShaderBinding shaderBinding( shader.GetGLID() );
 	ScopedSamplerActivation activateA( 0 );
 	Scoped2DTextureBinding bindA( a.Handle );
@@ -316,6 +328,10 @@ FFResult Lenticular::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 //---------------------------------------------------------------------------
 FFResult Lenticular::DeInitGL()
 {
+	//Deleting what InitGL made binds nothing today; guarded all the same, so
+	//the host's state is the host's on every GL call this plugin answers.
+	const HostGLState hostState;
+
 	if( frames > 0 )
 		diag::info( "DeInitGL after " + std::to_string( frames ) + " frames, last Opacity " + std::to_string( params[ PT_OPACITY ] )
 		            + " (instance #" + std::to_string( instance ) + ")" );

@@ -22,7 +22,11 @@
 #                 Opacity tilts the card monotonically, one character
 #                 of GLSL mutated, the OpenFX build's CPU twin of the
 #                 shader against the GPU per pixel (--cpu), and the OpenFX
-#                 build's end ramp (--fade, no GL)
+#                 build's end ramp (--fade, no GL) -- and the host's habits:
+#                 a host that hides index 0 and drives Opacity by name, as
+#                 Arena does (--host), a dirty GL context (--glstate), a
+#                 constructor on a deadline (--construct), and keyed
+#                 premultiplied inputs over each other (--alpha)
 #   software      the same suites on Apple's software renderer, which is
 #                 what a GPU-less CI runner gets: a check calibrated on this
 #                 Mac's GPU fails here before it fails in CI
@@ -48,7 +52,8 @@
 #                 it were wrong, and a mixer that registered as an effect
 #                 would be handed one input and return FF_FAIL for ever.
 #                 The input count is a separate declaration and is asserted
-#                 separately; so is parameter 0, which Arena hides.
+#                 separately; so is parameter 0, which Arena hides: Opacity,
+#                 the one control Arena drives by name anyway.
 #   openfx        the OpenFX bundle: CFBundleExecutable names the binary on
 #                 disk, it ad-hoc signs (the release step), it exports
 #                 OfxGetPlugin, it is universal, and a real OFX host loads it
@@ -224,7 +229,7 @@ else
 fi
 
 LNTEST="$BUILD/lntest"
-SUITES="names mixer ends flip moire distance opacity mutation cpu fade"
+SUITES="names mixer ends flip moire distance opacity mutation cpu fade host glstate construct alpha"
 
 step "suites"
 for t in $SUITES; do
@@ -242,8 +247,9 @@ done
 step "software renderer"
 if [ "$(uname)" = "Darwin" ]; then
 	for t in $SUITES; do
-		[ "$t" = names ] && continue
-		[ "$t" = fade ] && continue
+		# Not GL, or not the rasteriser's: the names, the OpenFX build's
+		# ramp, the constructor's time and disk.
+		case "$t" in names|fade|construct) continue ;; esac
 		if LNTEST_RENDERER=software "$LNTEST" --$t >/dev/null 2>&1; then
 			pass "lntest --$t (software)"
 		else
@@ -382,13 +388,20 @@ if [ "$(uname)" = "Darwin" ] && [ -d "$BUNDLE" ]; then
 			*"inputs:      2..2"*) pass "the host is told to give it two inputs" ;;
 			*) fail "wrong input count -- SetMinInputs/SetMaxInputs are separate from the type" ;;
 		esac
-		# Arena does not expose a mixer's parameter 0 (measured on genlock,
-		# wipe and relay), so index 0 is sacrificial and must be a control
-		# whose default is right for ever. This reads the declaration; only
-		# Arena can say which one it hides.
+		# Arena hides a mixer's parameter 0 from its panel and REST (measured
+		# on genlock, wipe, relay and this plugin) and drives the control
+		# named Opacity by name, from the layer fader and from transitions.
+		# So index 0 is Opacity, the one control that loses nothing by being
+		# hidden; up to 0.2.0 it was Squeeze, and Squeeze off was unreachable
+		# in Arena. This reads the declaration; only Arena can say what it
+		# hides.
 		case "$out" in
-			*"[ 0] Squeeze          type=0   default=1 "*) pass "parameter 0, which Arena hides, is Squeeze, a boolean, on" ;;
-			*) fail "parameter 0 is not Squeeze (boolean, on) -- Arena hides a mixer's first parameter" ;;
+			*"[ 0] Opacity          type=10  default=1 "*) pass "parameter 0, which Arena hides, is Opacity (standard, 1; driven by name)" ;;
+			*) fail "parameter 0 is not Opacity -- Arena hides a mixer's first parameter, so a real control there is unreachable" ;;
+		esac
+		case "$out" in
+			*"] Squeeze          type=0   default=1 "*) pass "Squeeze is a boolean, on, past index 0" ;;
+			*) fail "no boolean Squeeze defaulting on" ;;
 		esac
 		# The tilt is named Opacity, and the name is load-bearing: Arena
 		# binds a mixer parameter of that name to the layer's fader.
