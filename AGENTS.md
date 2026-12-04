@@ -24,7 +24,7 @@ Squeeze, which sat there, can be reached in Arena; `HostGLState` hands the
 host's GL state back; and the constructor does no disk work. See "Resolume's
 habits, found for v0.2.1" in the traps. On macOS v0.2.1 has been in Arena 7.29
 through its REST API only (see "v0.2.1 in Arena 7.29 on macOS"); v0.2.1 on
-Windows: WINDOWS_PENDING. No Arena presets: the fleet's preset kit cannot build
+Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) lists SW Lenticular among the layer blend modes with its 15 controls, Opacity hidden, and Squeeze, Ridge Shine and Distance take the values set. No Arena presets: the fleet's preset kit cannot build
 or check a mixer yet.
 
 `CLAUDE.md` is the command reference. This file is the *why*: the idea, every
@@ -772,7 +772,7 @@ OpenFX probe step included.
   Windows, Arena 7.27.1 on llvmpipe loads v0.1.0, offers it as a Blend Mode and
   a transition, hides Squeeze (then index 0), binds Opacity to the layer fader
   and ramps it in a transition (below) — from REST and the plugin's log. v0.2.1
-  on Windows: WINDOWS_PENDING. **No frame of its picture inside Resolume has
+  on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) lists SW Lenticular among the layer blend modes with its 15 controls, Opacity hidden, and Squeeze, Ridge Shine and Distance take the values set. **No frame of its picture inside Resolume has
   been captured**, so a correct render there is not claimed, and the pop at a
   transition's end is inferred.
 - **CI and Windows**: both workflows ran green on the first push (MSVC compiled

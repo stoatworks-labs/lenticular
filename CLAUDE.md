@@ -10,7 +10,7 @@ build). **v0.2.1** puts Opacity at index 0 (Squeeze reachable in Arena), hands t
 host's GL state back and does no disk work in the constructor. v0.1.0 was loaded
 in Resolume Arena 7.27.1 on Windows (AGENTS.md, "What Lenticular showed in
 Arena"); v0.2.1 in Arena 7.29 on macOS, through REST only. v0.2.1 on Windows:
-WINDOWS_PENDING. The fleet's fourth mixer, after genlock, wipe and relay.
+Arena 7.27.1 on win-lab (Mesa llvmpipe) lists SW Lenticular among the layer blend modes with its 15 controls, Opacity hidden, and Squeeze, Ridge Shine and Distance take the values set. The fleet's fourth mixer, after genlock, wipe and relay.
 
 Read `AGENTS.md` before changing the geometry, the coverage integral or any
 tolerance in the harness. Read `~/Projects/resolume/genlock/AGENTS.md` (the
@@ -229,7 +229,7 @@ Every numeric check runs at 640x360 and 320x180 (`--mixer` at 320x200 and
   watched on screen; the fader and transition tilt not re-measured on macOS.
   On Windows (Arena 7.27.1, llvmpipe) v0.1.0 was probed by REST + its log, and
   no frame of its picture there has been captured. v0.2.1 on Windows:
-  WINDOWS_PENDING.
+  Arena 7.27.1 on win-lab (Mesa llvmpipe) lists SW Lenticular among the layer blend modes with its 15 controls, Opacity hidden, and Squeeze, Ridge Shine and Distance take the values set.
 - **The OpenFX transition has been in Resolve, never in Vegas.** It matches
   the GPU per pixel on its own (`--cpu`) and through a test OFX host with a
   Transition context (1 of 255), and DaVinci Resolve Studio 21.1 (macOS, Edit

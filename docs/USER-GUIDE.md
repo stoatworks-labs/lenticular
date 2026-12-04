@@ -42,7 +42,7 @@ misses the lens, the flip happens in bands about a third of the picture apart.*
 > Blend Mode and as a transition, has its tilt driven by the layer's opacity fader and by
 > a layer transition, and hides only Squeeze, which was its first control then. That was
 > on software rendering, and no picture of it inside Resolume has been captured, so a
-> correct render there isn't shown yet. v0.2.1 on Windows: WINDOWS_PENDING.
+> correct render there isn't shown yet. v0.2.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) lists SW Lenticular among the layer blend modes with its 15 controls, Opacity hidden, and Squeeze, Ridge Shine and Distance take the values set.
 > The OpenFX transition renders with a C++ copy of the plugin's shader, compared with
 > the graphics card's render pixel by pixel to within 0.65 of 255, and in a test
 > OpenFX host it matches the Resolume plugin's picture to 1 of 255. In
@@ -389,7 +389,7 @@ happening in Resolume.
   re-measured on macOS for this release; the v0.2.1 fixes are proven by the offline
   harness, not in Resolume. In Resolume on Windows it has run only on software
   rendering (v0.1.0), and its picture there hasn't been captured. v0.2.1 on Windows:
-  WINDOWS_PENDING. No graphics card but the Mac it was built on has run it.
+  Arena 7.27.1 on win-lab (Mesa llvmpipe) lists SW Lenticular among the layer blend modes with its 15 controls, Opacity hidden, and Squeeze, Ridge Shine and Distance take the values set. No graphics card but the Mac it was built on has run it.
 - **The optics are a model**: a thin lens in air (no refraction into the plastic), a
   box focus spot, a print with linear ramps, the viewer's eye as a point. The ridge
   highlight, the edge shading and the residual magnification are looks, not a

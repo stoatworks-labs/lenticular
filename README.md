@@ -8,7 +8,7 @@
 > through Arena's REST API: v0.2.1 loads in Arena 7.29 and its controls are listed and
 > take the values written, but nobody has watched it on screen. On Windows, Resolume
 > Arena 7.27.1 loaded v0.1.0 and drove its tilt from the layer's fader and from a
-> transition; v0.2.1 on Windows: WINDOWS_PENDING. The **OpenFX transition** build plays in
+> transition; v0.2.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) lists SW Lenticular among the layer blend modes with its 15 controls, Opacity hidden, and Squeeze, Ridge Shine and Distance take the values set. The **OpenFX transition** build plays in
 > **DaVinci Resolve Studio 21.1** on macOS, on the Edit page with the clips the right
 > way round, but it's **never been loaded into Vegas**, nor by any host on Windows or
 > Linux. The numbers are under [Status](#status). Check it in your own rig before
@@ -389,7 +389,7 @@ re-measured. The v0.2.1 fixes are proven by the harness, not in Resolume. In
 Arena on Windows v0.1.0 was probed over REST and read back from its own log
 (the table above); no frame of its picture inside Resolume has been captured on
 either platform, so a correct render there isn't shown yet. v0.2.1 on Windows:
-WINDOWS_PENDING. **A transition that uses it ends with a
+Arena 7.27.1 on win-lab (Mesa llvmpipe) lists SW Lenticular among the layer blend modes with its 15 controls, Opacity hidden, and Squeeze, Ridge Shine and Distance take the values set. **A transition that uses it ends with a
 pop**: Arena's last transition frame had Opacity 0.944, which is the new clip seen
 through the lens, and the next frame is the plain clip. That's a consequence of the
 lens having no end stops, inferred from the log rather than seen. The harness has
