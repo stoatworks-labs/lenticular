@@ -56,16 +56,16 @@ and the two pictures are Resolume's bundled demo media.*
 
 ## Download
 
-**[v0.2.0](https://github.com/stoatworks-labs/lenticular/releases/tag/v0.2.0)** — prebuilt for macOS, Windows and Linux. Pick your platform:
+**[v0.2.1](https://github.com/stoatworks-labs/lenticular/releases/tag/v0.2.1)** — prebuilt for macOS, Windows and Linux. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`lenticular-0.2.0-macos-universal.dmg`](https://github.com/stoatworks-labs/lenticular/releases/download/v0.2.0/lenticular-0.2.0-macos-universal.dmg) | 212 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`lenticular-macos-universal.zip`](https://github.com/stoatworks-labs/lenticular/releases/latest/download/lenticular-macos-universal.zip) | 170 KB |
-| Universal (Apple Silicon + Intel) · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`lenticular-ofx-macos-universal.zip`](https://github.com/stoatworks-labs/lenticular/releases/latest/download/lenticular-ofx-macos-universal.zip) | 238 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`lenticular-0.2.1-macos-universal.dmg`](https://github.com/stoatworks-labs/lenticular/releases/download/v0.2.1/lenticular-0.2.1-macos-universal.dmg) | 214 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`lenticular-macos-universal.zip`](https://github.com/stoatworks-labs/lenticular/releases/latest/download/lenticular-macos-universal.zip) | 168 KB |
+| Universal (Apple Silicon + Intel) · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`lenticular-ofx-macos-universal.zip`](https://github.com/stoatworks-labs/lenticular/releases/latest/download/lenticular-ofx-macos-universal.zip) | 232 KB |
 
 </details>
 
@@ -74,9 +74,9 @@ and the two pictures are Resolume's bundled demo media.*
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`lenticular-0.2.0-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/lenticular/releases/download/v0.2.0/lenticular-0.2.0-windows-x86_64-setup.exe) | 221 KB |
+| x64 · .exe installer | [`lenticular-0.2.1-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/lenticular/releases/download/v0.2.1/lenticular-0.2.1-windows-x86_64-setup.exe) | 244 KB |
 | x64 · .zip archive | [`lenticular-windows-x86_64.zip`](https://github.com/stoatworks-labs/lenticular/releases/latest/download/lenticular-windows-x86_64.zip) | 109 KB |
-| x64 · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`lenticular-ofx-windows-x86_64.zip`](https://github.com/stoatworks-labs/lenticular/releases/latest/download/lenticular-ofx-windows-x86_64.zip) | 68 KB |
+| x64 · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`lenticular-ofx-windows-x86_64.zip`](https://github.com/stoatworks-labs/lenticular/releases/latest/download/lenticular-ofx-windows-x86_64.zip) | 67 KB |
 
 </details>
 
